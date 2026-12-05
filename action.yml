@@ -1,0 +1,42 @@
+name: levin-guard policy check
+description: >-
+  Proves that an AI agent policy's goals hold for every sequence of allowed tool calls, or
+  shows the exact calls that break one. Every proof is checked by a formally verified checker.
+author: Matthew Cohen
+branding:
+  icon: shield
+  color: blue
+inputs:
+  policies:
+    description: Policy files to check (space-separated paths or shell globs).
+    default: "policies/*.json"
+  steps:
+    description: Longest sequence of calls checked one by one before the proof by induction.
+    default: "8"
+runs:
+  using: composite
+  steps:
+    - id: pins
+      shell: bash
+      run: echo "lock=$(sha256sum "$GITHUB_ACTION_PATH/tools/versions.lock" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    - name: Cache the pinned solver and proof checker
+      uses: actions/cache@v4
+      with:
+        path: ~/.levin-guard-tools
+        key: levin-guard-tools-${{ runner.os }}-${{ runner.arch }}-${{ steps.pins.outputs.lock }}
+    - name: Build them if not cached
+      shell: bash
+      run: |
+        export LEVIN_TOOLS_DIR="$HOME/.levin-guard-tools"
+        "$GITHUB_ACTION_PATH/tools/install_solvers.sh" cadical cake_lpr
+        echo "LEVIN_TOOLS_DIR=$LEVIN_TOOLS_DIR" >> "$GITHUB_ENV"
+    - name: Check the policies
+      shell: bash
+      env:
+        POLICIES: ${{ inputs.policies }}
+        STEPS: ${{ inputs.steps }}
+      run: |
+        case "$STEPS" in ''|*[!0-9]*) echo "::error::steps must be a whole number"; exit 2;; esac
+        # The checker needs only Python's standard library: no install step.
+        # shellcheck disable=SC2086  # the globs in POLICIES are meant to expand
+        PYTHONPATH="$GITHUB_ACTION_PATH" python3 -m levin_guard.ci --steps "$STEPS" $POLICIES

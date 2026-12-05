@@ -17,7 +17,7 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
   agent (`proxy.py`), Ed25519-signed receipts (`signing.py`), command line (`cli.py`: check,
   replay, keygen, proxy). Proof core copied from Levin's engine at 2da403c
   (`levin_guard/core/`, no bittensor dependency).
-- Tests: 35 pass (`uv run pytest`), including the proxy as separate processes over stdio and two
+- Tests: 38 pass (`uv run pytest`), including the proxy as separate processes over stdio and two
   agents over HTTP; CI on GitHub builds the pinned solver and checker and runs them.
 - Sample policies: `examples/` (payments, support data, devops IAM; each a v1 with a hole and a
   fixed v2).
@@ -32,6 +32,8 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - [ ] Weeks 2-4: GitHub Action that runs `levin-guard check` on policy pull requests and
       posts the calls that break a goal. env:any. Exit: green on a fixed policy, red with the
       calls on a broken one, in this repo's own CI.
+      Built: action.yml + levin_guard/ci.py (job summary and file annotations, no write
+      token needed); the repo's CI runs the action on examples/ both ways.
 - [ ] Weeks 3-6: richer policies: text values from fixed lists (email domains, tables), time
       windows, per-target counters; the prover suggests helper goals. env:any.
 - [ ] Weeks 6-10: a public attack benchmark (AgentDojo) with every proof and replay published.

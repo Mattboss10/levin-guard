@@ -15,3 +15,23 @@ jobs:
       - run: uv sync --extra dev
       - run: uv run ruff check . && uv run ruff format --check .
       - run: uv run pytest -q
+
+  action:
+    # The action itself, as a user's workflow runs it: green on the fixed policies, red on a
+    # policy with a hole.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          policies: examples/*-v2.json
+      - id: hole
+        uses: ./
+        continue-on-error: true
+        with:
+          policies: examples/payments-v1.json
+      - name: The policy with a hole must fail
+        if: steps.hole.outcome != 'failure'
+        run: |
+          echo "::error::the action passed a policy with a hole"
+          exit 1

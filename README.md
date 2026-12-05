@@ -41,6 +41,25 @@ levin-guard proxy policy.json --http 127.0.0.1:8765 --receipts receipts/ --upstr
 
 Never commit the private key (`*.pem` is in `.gitignore`).
 
+## In CI: check policy changes on every pull request
+
+```yaml
+on: pull_request
+jobs:
+  policies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Mattboss10/levin-guard@<commit>   # pin a full commit id
+        with:
+          policies: policies/*.json
+```
+
+The job passes when every goal is proved for any number of calls, and fails when a sequence
+of allowed calls breaks a goal. The failure names the calls, on the job's summary page and as
+an annotation on the policy file. The first run builds the pinned solver and proof checker
+(a few minutes); later runs use the cache.
+
 ## Policy format
 
 See `examples/`. A policy names the session's state (bounded whole numbers and yes/no
