@@ -29,11 +29,12 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
       Done: stdio and HTTP proxy, sessions by X-Agent-Session header or request _meta, signed
       receipts. Left: run it from Claude Code against a published MCP server (needs the
       owner's machine or the VM).
-- [ ] Weeks 2-4: GitHub Action that runs `levin-guard check` on policy pull requests and
+- [x] Weeks 2-4: GitHub Action that runs `levin-guard check` on policy pull requests and
       posts the calls that break a goal. env:any. Exit: green on a fixed policy, red with the
       calls on a broken one, in this repo's own CI.
-      Built: action.yml + levin_guard/ci.py (job summary and file annotations, no write
-      token needed); the repo's CI runs the action on examples/ both ways.
+      Done 2026-12-05: action.yml + levin_guard/ci.py (job summary and file annotations, no
+      write token needed). In this repo's CI the action passed examples/*-v2.json and failed
+      examples/payments-v1.json, naming transfer_money(4) -> (5) -> (4).
 - [ ] Weeks 3-6: richer policies: text values from fixed lists (email domains, tables), time
       windows, per-target counters; the prover suggests helper goals. env:any.
 - [ ] Weeks 6-10: a public attack benchmark (AgentDojo) with every proof and replay published.
