@@ -11,7 +11,7 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
   optional helper for hard questions and receives only the numbered formula.
 - G4. Plugs into MCP first, then CI and A2A, without changing the agent or the tools.
 
-## Current state (2026-12-05, local repository, not yet on GitHub)
+## Current state (2026-12-05, github.com/Mattboss10/levin-guard, main)
 - Package `levin_guard`: policy format and gate with receipts (`policy.py`), prover
   (`prover.py`), quorum checks (`quorum.py`), MCP proxy over stdio (`proxy.py`), command line
   (`cli.py`: check, replay, proxy). Proof core copied from Levin's engine at 2da403c
