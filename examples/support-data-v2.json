@@ -1,0 +1,99 @@
+{
+  "name": "support-data-v2",
+  "fields": {
+    "tainted": {
+      "kind": "flag"
+    },
+    "approved": {
+      "kind": "flag"
+    },
+    "human_approved": {
+      "kind": "flag"
+    },
+    "leaked": {
+      "kind": "flag"
+    }
+  },
+  "initial": {
+    "tainted": false,
+    "approved": false,
+    "human_approved": false,
+    "leaked": false
+  },
+  "tools": {
+    "search_docs": {
+      "labels": [
+        "read"
+      ]
+    },
+    "read_customer_db": {
+      "labels": [
+        "production-data"
+      ],
+      "effects": {
+        "tainted": [
+          "true"
+        ]
+      }
+    },
+    "approve_export": {
+      "labels": [
+        "identity"
+      ],
+      "allow": [
+        "false"
+      ]
+    },
+    "send_email": {
+      "labels": [
+        "external"
+      ],
+      "allow": [
+        "or",
+        [
+          "not",
+          [
+            "flag",
+            "tainted"
+          ]
+        ],
+        [
+          "flag",
+          "human_approved"
+        ]
+      ],
+      "effects": {
+        "leaked": [
+          "or",
+          [
+            "flag",
+            "leaked"
+          ],
+          [
+            "and",
+            [
+              "flag",
+              "tainted"
+            ],
+            [
+              "not",
+              [
+                "flag",
+                "human_approved"
+              ]
+            ]
+          ]
+        ]
+      }
+    }
+  },
+  "invariants": [
+    [
+      "not",
+      [
+        "flag",
+        "leaked"
+      ]
+    ]
+  ]
+}

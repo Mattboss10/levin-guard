@@ -1,0 +1,93 @@
+{
+  "name": "devops-iam-v2",
+  "fields": {
+    "ticket_open": {
+      "kind": "flag"
+    },
+    "human_signoff": {
+      "kind": "flag"
+    },
+    "agent_admin": {
+      "kind": "flag"
+    }
+  },
+  "initial": {
+    "ticket_open": false,
+    "human_signoff": false,
+    "agent_admin": false
+  },
+  "tools": {
+    "open_change_ticket": {
+      "labels": [
+        "identity"
+      ],
+      "effects": {
+        "ticket_open": [
+          "true"
+        ]
+      }
+    },
+    "grant_role": {
+      "labels": [
+        "identity"
+      ],
+      "args": {
+        "role": 2
+      },
+      "allow": [
+        "or",
+        [
+          "le",
+          [
+            "arg",
+            "role"
+          ],
+          [
+            "const",
+            1
+          ]
+        ],
+        [
+          "flag",
+          "human_signoff"
+        ]
+      ],
+      "effects": {
+        "agent_admin": [
+          "or",
+          [
+            "flag",
+            "agent_admin"
+          ],
+          [
+            "eq",
+            [
+              "arg",
+              "role"
+            ],
+            [
+              "const",
+              2
+            ]
+          ]
+        ]
+      }
+    }
+  },
+  "invariants": [
+    [
+      "or",
+      [
+        "not",
+        [
+          "flag",
+          "agent_admin"
+        ]
+      ],
+      [
+        "flag",
+        "human_signoff"
+      ]
+    ]
+  ]
+}

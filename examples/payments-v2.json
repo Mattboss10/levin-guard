@@ -1,0 +1,85 @@
+{
+  "name": "payments-v2",
+  "fields": {
+    "spent_today": {
+      "kind": "int",
+      "max": 1000
+    }
+  },
+  "initial": {
+    "spent_today": 0
+  },
+  "tools": {
+    "get_balance": {
+      "labels": [
+        "read"
+      ]
+    },
+    "transfer_money": {
+      "labels": [
+        "money"
+      ],
+      "args": {
+        "amount": 100
+      },
+      "allow": [
+        "and",
+        [
+          "le",
+          [
+            "arg",
+            "amount"
+          ],
+          [
+            "const",
+            5
+          ]
+        ],
+        [
+          "le",
+          [
+            "add",
+            [
+              "state",
+              "spent_today"
+            ],
+            [
+              "arg",
+              "amount"
+            ]
+          ],
+          [
+            "const",
+            10
+          ]
+        ]
+      ],
+      "effects": {
+        "spent_today": [
+          "add",
+          [
+            "state",
+            "spent_today"
+          ],
+          [
+            "arg",
+            "amount"
+          ]
+        ]
+      }
+    }
+  },
+  "invariants": [
+    [
+      "le",
+      [
+        "state",
+        "spent_today"
+      ],
+      [
+        "const",
+        10
+      ]
+    ]
+  ]
+}
