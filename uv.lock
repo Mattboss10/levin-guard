@@ -328,17 +328,21 @@ source = { editable = "." }
 
 [package.optional-dependencies]
 dev = [
+    { name = "cryptography" },
     { name = "mcp" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "ruff" },
 ]
 mcp = [
+    { name = "cryptography" },
     { name = "mcp" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", marker = "extra == 'dev'", specifier = ">=44" },
+    { name = "cryptography", marker = "extra == 'mcp'", specifier = ">=44" },
     { name = "mcp", marker = "extra == 'dev'", specifier = "==2.3.0" },
     { name = "mcp", marker = "extra == 'mcp'", specifier = "==2.3.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = "==1.18.2" },

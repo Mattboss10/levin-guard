@@ -60,24 +60,52 @@ def _check(args: argparse.Namespace) -> int:
 
 
 def _replay(args: argparse.Namespace) -> int:
-    ok, why = replay(load_policy(args.policy), read_receipts(args.receipts))
-    print(why)
-    return 0 if ok else 1
+    policy = load_policy(args.policy)
+    files = sorted(args.receipts.glob("*.jsonl")) if args.receipts.is_dir() else [args.receipts]
+    all_ok = True
+    for path in files:
+        ok, why = replay(policy, read_receipts(path), args.public_key)
+        print(f"{path.name}: {why}")
+        all_ok = all_ok and ok
+    return 0 if all_ok and files else 1
+
+
+def _keygen(args: argparse.Namespace) -> int:
+    from levin_guard.signing import generate
+
+    public = generate(args.key)
+    print(f"private key written to {args.key} (keep it secret; never commit it)")
+    print(f"public key: {public}")
+    return 0
 
 
 def _proxy(args: argparse.Namespace) -> int:
     import anyio
-    from mcp import StdioServerParameters
 
-    from levin_guard.proxy import run_stdio
+    from levin_guard.proxy import run_http, run_stdio
 
-    if not args.command:
-        print("levin-guard proxy: give the MCP server's command after --", file=sys.stderr)
+    if not args.command and not args.upstream:
+        print("levin-guard proxy: give the MCP server's command after --, or --upstream URL", file=sys.stderr)
         return 2
-    # The host started the proxy with the environment meant for the real server: pass it on
-    # (the SDK would otherwise give the server only a minimal environment).
-    upstream = StdioServerParameters(command=args.command[0], args=args.command[1:], env=dict(os.environ))
-    anyio.run(run_stdio, load_policy(args.policy), upstream, args.receipts)
+    if args.upstream:
+        upstream: object = args.upstream
+    else:
+        from mcp import StdioServerParameters
+
+        # The host started the proxy with the environment meant for the real server: pass it
+        # on (the SDK would otherwise give the server only a minimal environment).
+        upstream = StdioServerParameters(command=args.command[0], args=args.command[1:], env=dict(os.environ))
+    signer = None
+    if args.key is not None:
+        from levin_guard.signing import Signer
+
+        signer = Signer.load(args.key)
+    policy = load_policy(args.policy)
+    if args.http:
+        host, _, port = args.http.rpartition(":")
+        anyio.run(run_http, policy, upstream, args.receipts, host or "127.0.0.1", int(port), signer)
+    else:
+        anyio.run(run_stdio, policy, upstream, args.receipts, signer)
     return 0
 
 
@@ -89,13 +117,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     c.add_argument("--steps", type=int, default=8, help="longest sequence checked before induction")
     c.add_argument("--proofs", type=Path, help="write the checked formulas here")
     c.set_defaults(run=_check)
-    r = sub.add_parser("replay", help="recheck every decision in a receipt file")
+    r = sub.add_parser("replay", help="recheck every decision in a receipt file or folder")
     r.add_argument("policy", type=Path)
     r.add_argument("receipts", type=Path)
+    r.add_argument("--public-key", help="require every receipt to be signed by this key (hex)")
     r.set_defaults(run=_replay)
-    p = sub.add_parser("proxy", help="serve the gate in front of an MCP server (stdio)")
+    k = sub.add_parser("keygen", help="make a signing key for receipts")
+    k.add_argument("key", type=Path)
+    k.set_defaults(run=_keygen)
+    p = sub.add_parser("proxy", help="serve the gate in front of an MCP server")
     p.add_argument("policy", type=Path)
-    p.add_argument("--receipts", type=Path, help="append each receipt to this file")
+    p.add_argument("--receipts", type=Path, help="folder for receipts, one file per agent session")
+    p.add_argument("--key", type=Path, help="sign every receipt with this Ed25519 key (see keygen)")
+    p.add_argument("--http", help="serve over HTTP at HOST:PORT (path /mcp) instead of stdio")
+    p.add_argument("--upstream", help="the real MCP server's URL, instead of a command after --")
     p.set_defaults(run=_proxy)
     argv = list(sys.argv[1:] if argv is None else argv)
     command: list[str] = []

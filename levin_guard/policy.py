@@ -234,22 +234,30 @@ def receipt(
     return {**body, "hash": hashlib.sha256(canonical(body)).hexdigest()}
 
 
+SIGNATURE_FIELDS = ("signer", "signature")
+
+
 class Session:
     """One agent session behind the gate: its state and its receipt chain. With `sink`, every
-    receipt is also appended to that file as one JSON line, as soon as it is made."""
+    receipt is also appended to that file as one JSON line, as soon as it is made. With
+    `signer` (levin_guard.signing.Signer), every receipt is signed with the company's key."""
 
-    def __init__(self, policy: Policy, sink: Path | None = None) -> None:
+    def __init__(self, policy: Policy, sink: Path | None = None, signer: Any = None) -> None:
         validate(policy)
         self.policy = copy.deepcopy(dict(policy))
         self.state = initial_state(self.policy)
         self.receipts: list[dict[str, Any]] = []
         self.sink = sink
+        self.signer = signer
 
     def call(self, tool: str, args: Mapping[str, int] | None = None) -> Decision:
         args = dict(args or {})
         decision = decide(self.policy, self.state, tool, args)
         prev = self.receipts[-1]["hash"] if self.receipts else GENESIS
         made = receipt(self.policy, prev, len(self.receipts), tool, args, self.state, decision)
+        if self.signer is not None:
+            made["signer"] = self.signer.public_hex
+            made["signature"] = self.signer.sign(bytes.fromhex(made["hash"]))
         self.receipts.append(made)
         if self.sink is not None:
             with self.sink.open("a") as out:
@@ -262,15 +270,25 @@ def read_receipts(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
-def replay(policy: Policy, receipts: Sequence[Mapping[str, Any]]) -> tuple[bool, str]:
+def replay(
+    policy: Policy, receipts: Sequence[Mapping[str, Any]], public_key: str | None = None
+) -> tuple[bool, str]:
     """Recheck a receipt chain from the policy alone: every hash, every link, every
-    decision and every state. Returns (ok, the first problem found)."""
+    decision and every state. With `public_key` (hex), every receipt must also carry a valid
+    signature by that key. Returns (ok, the first problem found)."""
     state = initial_state(policy)
     prev = GENESIS
     for index, rec in enumerate(receipts):
-        body = {k: v for k, v in rec.items() if k != "hash"}
+        body = {k: v for k, v in rec.items() if k != "hash" and k not in SIGNATURE_FIELDS}
         if hashlib.sha256(canonical(body)).hexdigest() != rec.get("hash"):
             return False, f"receipt {index}: its hash does not match its contents"
+        if public_key is not None:
+            from levin_guard.signing import verify
+
+            if rec.get("signer") != public_key or not verify(
+                public_key, str(rec.get("signature", "")), bytes.fromhex(rec["hash"])
+            ):
+                return False, f"receipt {index}: not signed by the expected key"
         if rec["seq"] != index or rec["prev"] != prev:
             return False, f"receipt {index}: the chain is broken"
         if rec["policy"] != digest(policy):
@@ -286,4 +304,4 @@ def replay(policy: Policy, receipts: Sequence[Mapping[str, Any]]) -> tuple[bool,
             return False, f"receipt {index}: the decision does not replay"
         state = dict(decision.after)
         prev = rec["hash"]
-    return True, "every decision replays"
+    return True, "every decision replays" + (", every signature checks" if public_key else "")

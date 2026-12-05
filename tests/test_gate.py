@@ -238,7 +238,7 @@ def test_the_gate_works_as_an_mcp_proxy(tmp_path) -> None:  # type: ignore[no-un
         ledger.append("closed")
         return "closed"
 
-    sink = tmp_path / "receipts.jsonl"
+    sink = tmp_path / "receipts"
 
     async def main() -> tuple[set[str], list[object]]:
         async with Client(bank) as upstream:
@@ -264,4 +264,5 @@ def test_the_gate_works_as_an_mcp_proxy(tmp_path) -> None:  # type: ignore[no-un
     assert "denied by policy" in text(results[2])
     assert text(results[4]) == "balance: fine"
     assert ledger == [5, 5]  # denied calls never reached the bank
-    assert replay(MONEY_V2, read_receipts(sink)) == (True, "every decision replays")
+    (only,) = sink.glob("*.jsonl")  # one agent session, one receipt file
+    assert replay(MONEY_V2, read_receipts(only)) == (True, "every decision replays")

@@ -22,13 +22,24 @@ uv run levin-guard check examples/payments-v1.json   # a hole: the calls that br
 uv run levin-guard check examples/payments-v2.json   # the fix, proved for any number of calls
 ```
 
-Put the gate in front of an MCP server (for example in Claude Code's MCP settings, as the
-command to run):
+Put the gate in front of an MCP server. On stdio (for example as the command in Claude
+Code's MCP settings), one proxy serves one agent:
 
 ```
-levin-guard proxy policy.json --receipts receipts.jsonl -- <the MCP server's command>
-levin-guard replay policy.json receipts.jsonl
+levin-guard keygen company.pem                     # once; prints the public key
+levin-guard proxy policy.json --receipts receipts/ --key company.pem -- <the MCP server's command>
+levin-guard replay policy.json receipts/ --public-key <hex>
 ```
+
+Over HTTP, one proxy serves many agents; each names its session with the `X-Agent-Session`
+header and gets its own state and receipt file (requests that name none share one session,
+so their calls count against the same limits):
+
+```
+levin-guard proxy policy.json --http 127.0.0.1:8765 --receipts receipts/ --upstream https://tools.example/mcp
+```
+
+Never commit the private key (`*.pem` is in `.gitignore`).
 
 ## Policy format
 

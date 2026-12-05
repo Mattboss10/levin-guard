@@ -49,3 +49,28 @@ def test_a_broken_policy_is_an_error(tmp_path: Path) -> None:
     bad.write_text(json.dumps({"name": "x", "fields": {}}))
     assert main(["check", str(bad)]) == 2
     assert main(["check", str(tmp_path / "missing.json")]) == 2
+
+
+def test_signed_receipts_check_and_a_forged_signature_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from levin_guard.signing import Signer
+
+    key = tmp_path / "key.pem"
+    assert main(["keygen", str(key)]) == 0
+    public = capsys.readouterr().out.split("public key: ")[1].strip()
+    assert oct(key.stat().st_mode & 0o777) == "0o600"
+    sink = tmp_path / "receipts.jsonl"
+    session = Session(MONEY_V2, sink, Signer.load(key))
+    session.call("transfer_money", {"amount": 5})
+    policy = tmp_path / "policy.json"
+    policy.write_text(json.dumps(MONEY_V2))
+    assert main(["replay", str(policy), str(sink), "--public-key", public]) == 0
+    other = tmp_path / "other.pem"
+    main(["keygen", str(other)])
+    stranger = capsys.readouterr().out.split("public key: ")[1].strip()
+    assert main(["replay", str(policy), str(sink), "--public-key", stranger]) == 1
+    rec = json.loads(sink.read_text())
+    rec["signature"] = "00" * 64
+    sink.write_text(json.dumps(rec) + "\n")
+    assert main(["replay", str(policy), str(sink), "--public-key", public]) == 1

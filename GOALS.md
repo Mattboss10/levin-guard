@@ -13,10 +13,12 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 
 ## Current state (2026-12-05, github.com/Mattboss10/levin-guard, main)
 - Package `levin_guard`: policy format and gate with receipts (`policy.py`), prover
-  (`prover.py`), quorum checks (`quorum.py`), MCP proxy over stdio (`proxy.py`), command line
-  (`cli.py`: check, replay, proxy). Proof core copied from Levin's engine at 2da403c
+  (`prover.py`), quorum checks (`quorum.py`), MCP proxy over stdio or HTTP with one session per
+  agent (`proxy.py`), Ed25519-signed receipts (`signing.py`), command line (`cli.py`: check,
+  replay, keygen, proxy). Proof core copied from Levin's engine at 2da403c
   (`levin_guard/core/`, no bittensor dependency).
-- Tests: the feasibility prototype's 28 tests plus the command line (see `uv run pytest`).
+- Tests: 35 pass (`uv run pytest`), including the proxy as separate processes over stdio and two
+  agents over HTTP; CI on GitHub builds the pinned solver and checker and runs them.
 - Sample policies: `examples/` (payments, support data, devops IAM; each a v1 with a hole and a
   fixed v2).
 
@@ -24,6 +26,9 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - [ ] Weeks 1-2: the proxy against real MCP servers (stdio and HTTP), one session per agent
       session, receipts signed with the company's key. env:any. Exit: Claude Code runs a
       real MCP server through the proxy; a denied call never reaches it.
+      Done: stdio and HTTP proxy, sessions by X-Agent-Session header or request _meta, signed
+      receipts. Left: run it from Claude Code against a published MCP server (needs the
+      owner's machine or the VM).
 - [ ] Weeks 2-4: GitHub Action that runs `levin-guard check` on policy pull requests and
       posts the calls that break a goal. env:any. Exit: green on a fixed policy, red with the
       calls on a broken one, in this repo's own CI.
@@ -34,8 +39,9 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - [ ] Listing: MCP registry and GitHub Marketplace.
 
 ## Open questions for the owner
-- Product name (working name: levin-guard) and the public GitHub repository to create.
+- Product name: the repository is levin-guard; keep it as the name?
 
 ## Decision log
 2026-12-05 | owner | build the gate as a second product on Levin's engine, open source | feasibility report and prototype (levin-mcp branch claude/agent-guard-spike)
 2026-12-05 | cloud | copy Levin's proof core into levin_guard/core instead of depending on certus | certus pulls in bittensor and the subnet; the copied modules use only the standard library
+2026-12-05 | cloud | agent sessions come from the host (X-Agent-Session header or request _meta); unnamed requests share one session | MCP 2026-07-28 is stateless, so a connection no longer identifies an agent; sharing is the stricter default for limits

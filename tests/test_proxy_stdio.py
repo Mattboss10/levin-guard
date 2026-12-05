@@ -10,13 +10,15 @@ import anyio
 from mcp import Client, StdioServerParameters
 
 from levin_guard.policy import read_receipts, replay
+from levin_guard.signing import generate
 from tests.policies import EXAMPLES, MONEY_V2
 
 HERE = Path(__file__).resolve().parent
 
 
 def test_the_proxy_runs_as_a_process_in_front_of_a_real_server(tmp_path: Path) -> None:
-    ledger, receipts = tmp_path / "ledger.txt", tmp_path / "receipts.jsonl"
+    ledger, receipts, key = tmp_path / "ledger.txt", tmp_path / "receipts", tmp_path / "key.pem"
+    public = generate(key)
     env = {**os.environ, "BANK_LEDGER": str(ledger), "PYTHONPATH": str(HERE.parent)}
     params = StdioServerParameters(
         command=sys.executable,
@@ -27,6 +29,8 @@ def test_the_proxy_runs_as_a_process_in_front_of_a_real_server(tmp_path: Path) -
             str(EXAMPLES / "payments-v2.json"),
             "--receipts",
             str(receipts),
+            "--key",
+            str(key),
             "--",
             sys.executable,
             str(HERE / "bank_server.py"),
@@ -42,4 +46,8 @@ def test_the_proxy_runs_as_a_process_in_front_of_a_real_server(tmp_path: Path) -
     errors = anyio.run(main)
     assert errors == [False, False, True]
     assert ledger.read_text().split() == ["5", "5"]
-    assert replay(MONEY_V2, read_receipts(receipts)) == (True, "every decision replays")
+    (only,) = receipts.glob("*.jsonl")
+    assert replay(MONEY_V2, read_receipts(only), public) == (
+        True,
+        "every decision replays, every signature checks",
+    )
