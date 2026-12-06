@@ -1,0 +1,197 @@
+{
+  "name": "payouts-v2",
+  "enums": {
+    "payee": [
+      "alice",
+      "bob",
+      "carol"
+    ],
+    "domain": [
+      "company.com",
+      "partner.com",
+      "gmail.com"
+    ]
+  },
+  "context": {
+    "hour": 23,
+    "weekday": 6
+  },
+  "fields": {
+    "paid_to": {
+      "kind": "int",
+      "max": 1000,
+      "per": "payee"
+    },
+    "paid_today": {
+      "kind": "int",
+      "max": 1000
+    }
+  },
+  "initial": {
+    "paid_to": 0,
+    "paid_today": 0
+  },
+  "tools": {
+    "pay": {
+      "labels": [
+        "money"
+      ],
+      "args": {
+        "payee": {
+          "enum": "payee"
+        },
+        "amount": 20
+      },
+      "allow": [
+        "and",
+        [
+          "le",
+          [
+            "ctx",
+            "weekday"
+          ],
+          [
+            "const",
+            4
+          ]
+        ],
+        [
+          "le",
+          [
+            "const",
+            9
+          ],
+          [
+            "ctx",
+            "hour"
+          ]
+        ],
+        [
+          "le",
+          [
+            "ctx",
+            "hour"
+          ],
+          [
+            "const",
+            17
+          ]
+        ],
+        [
+          "le",
+          [
+            "add",
+            [
+              "state",
+              "paid_to",
+              [
+                "arg",
+                "payee"
+              ]
+            ],
+            [
+              "arg",
+              "amount"
+            ]
+          ],
+          [
+            "const",
+            20
+          ]
+        ],
+        [
+          "le",
+          [
+            "add",
+            [
+              "state",
+              "paid_today"
+            ],
+            [
+              "arg",
+              "amount"
+            ]
+          ],
+          [
+            "const",
+            50
+          ]
+        ]
+      ],
+      "effects": {
+        "paid_to[payee]": [
+          "add",
+          [
+            "state",
+            "paid_to",
+            [
+              "arg",
+              "payee"
+            ]
+          ],
+          [
+            "arg",
+            "amount"
+          ]
+        ],
+        "paid_today": [
+          "add",
+          [
+            "state",
+            "paid_today"
+          ],
+          [
+            "arg",
+            "amount"
+          ]
+        ]
+      }
+    },
+    "email_receipt": {
+      "labels": [
+        "external"
+      ],
+      "args": {
+        "to": {
+          "enum": "domain"
+        }
+      },
+      "allow": [
+        "in",
+        [
+          "arg",
+          "to"
+        ],
+        [
+          "company.com",
+          "partner.com"
+        ]
+      ]
+    }
+  },
+  "invariants": [
+    [
+      "le",
+      [
+        "state",
+        "paid_to",
+        "each"
+      ],
+      [
+        "const",
+        20
+      ]
+    ],
+    [
+      "le",
+      [
+        "state",
+        "paid_today"
+      ],
+      [
+        "const",
+        50
+      ]
+    ]
+  ]
+}

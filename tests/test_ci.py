@@ -16,7 +16,7 @@ def test_fixed_policies_pass_and_the_summary_says_so(
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     assert main([str(p) for p in sorted(EXAMPLES.glob("*-v2.json"))]) == 0
     text = summary.read_text()
-    assert text.count("proved: proved for any number of calls") == 3
+    assert text.count("proved: proved for any number of calls") == len(list(EXAMPLES.glob("*-v2.json")))
     assert "::error" not in capsys.readouterr().out
 
 

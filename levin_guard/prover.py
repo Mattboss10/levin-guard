@@ -268,7 +268,13 @@ def replay_counterexample(policy: Policy, calls: Sequence[tuple[str, Mapping[str
 
 def analyse(policy: Policy, steps: int) -> dict[str, Any]:
     """The prover's report on one policy: a bounded check from the initial state and, if
-    that finds nothing, a check by induction for sequences of any length."""
+    that finds nothing, a check by induction for sequences of any length. Richer policies
+    (language.py) are checked in their core form; counterexamples are shown as written."""
+    from levin_guard.language import is_extended, normalize, surface_calls
+
+    source = policy
+    if is_extended(policy):
+        policy = normalize(policy)
     validate(policy)
     if not holds(policy, initial_state(policy)):
         return {"policy": policy["name"], "verdict": "the initial state breaks an invariant"}
@@ -283,6 +289,7 @@ def analyse(policy: Policy, steps: int) -> dict[str, Any]:
         if bounded.outcome == "sat" and bounded.checked and bounded.model is not None:
             calls = decode(enc, bounded.model)
             report["counterexample"] = calls
+            report["readable"] = surface_calls(source, calls)
             report["replay"] = replay_counterexample(policy, calls)
             report["verdict"] = "hole found" if report["replay"]["confirmed"] else "unconfirmed"
             return report

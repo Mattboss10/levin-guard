@@ -66,6 +66,23 @@ See `examples/`. A policy names the session's state (bounded whole numbers and y
 flags), the tools with their labels, arguments, rule (`allow`) and effects, and the goals
 (`invariants`) that must hold after every call. Unknown tools are denied by default.
 
+Richer rules (`examples/payouts-v2.json`, details in `levin_guard/language.py`):
+- **Text values from a fixed list** (`enums`): email domains, tables, payees. Arguments
+  declared `{"enum": "domain"}`; rules `["is", ...]` and `["in", ...]`.
+- **Time windows** (`context`: hour, weekday, minute): filled in by the gate at call time and
+  recorded in each receipt; the prover treats them as any value in range.
+- **Per-target counters** (`"per": "payee"`): one counter per payee, table or domain; goals over
+  `["state", "paid_to", "each"]` hold for every target.
+
+## How the prover stays fast
+
+- Bounds from the policy size every number to the bits it can need.
+- Calls whose order cannot matter are checked in one order only.
+- When a goal is true but not provable one call at a time, the prover suggests helper goals
+  (for example "the total is the sum of the departments") and proves them too.
+- A step too big for one proof is proved in pieces, one per tool, and the pieces' proofs are
+  checked and joined the way Levin joins its miners' answers.
+
 ## Status
 
 Early. Built on the proof core of [Levin](https://github.com/Mattboss10/levin-tools)

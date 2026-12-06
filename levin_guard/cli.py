@@ -19,12 +19,13 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from levin_guard.language import normalize
 from levin_guard.policy import PolicyError, read_receipts, replay, validate
 
 
 def load_policy(path: Path) -> dict[str, Any]:
     policy = json.loads(path.read_text())
-    validate(policy)
+    validate(normalize(policy))
     return policy
 
 
@@ -43,7 +44,7 @@ def _check(args: argparse.Namespace) -> int:
         )
     if "counterexample" in report:
         print("  calls that break a goal:")
-        for tool, call_args in report["counterexample"]:
+        for tool, call_args in report["readable"]:
             print(f"    {tool} {json.dumps(call_args)}")
         print(f"  replayed through the gate: {report['replay']}")
     if args.proofs is not None and verdict.startswith("proved"):

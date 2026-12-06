@@ -242,16 +242,31 @@ class Session:
     receipt is also appended to that file as one JSON line, as soon as it is made. With
     `signer` (levin_guard.signing.Signer), every receipt is signed with the company's key."""
 
-    def __init__(self, policy: Policy, sink: Path | None = None, signer: Any = None) -> None:
-        validate(policy)
-        self.policy = copy.deepcopy(dict(policy))
+    def __init__(
+        self, policy: Policy, sink: Path | None = None, signer: Any = None, clock: Any = None
+    ) -> None:
+        from levin_guard.language import is_extended, normalize
+
+        self.source = copy.deepcopy(dict(policy))
+        self.extended = is_extended(policy)
+        self.policy = normalize(policy)
+        validate(self.policy)
+        self.clock = clock  # () -> {"hour": ..., ...} for context; default: the UTC clock
         self.state = initial_state(self.policy)
         self.receipts: list[dict[str, Any]] = []
         self.sink = sink
         self.signer = signer
 
-    def call(self, tool: str, args: Mapping[str, int] | None = None) -> Decision:
+    def call(
+        self, tool: str, args: Mapping[str, Any] | None = None, context: Mapping[str, int] | None = None
+    ) -> Decision:
         args = dict(args or {})
+        if self.extended:
+            from levin_guard.language import core_call
+
+            if context is None and self.clock is not None:
+                context = self.clock()
+            tool, args = core_call(self.source, tool, args, context)
         decision = decide(self.policy, self.state, tool, args)
         prev = self.receipts[-1]["hash"] if self.receipts else GENESIS
         made = receipt(self.policy, prev, len(self.receipts), tool, args, self.state, decision)
@@ -276,6 +291,10 @@ def replay(
     """Recheck a receipt chain from the policy alone: every hash, every link, every
     decision and every state. With `public_key` (hex), every receipt must also carry a valid
     signature by that key. Returns (ok, the first problem found)."""
+    from levin_guard.language import is_extended, normalize
+
+    if is_extended(policy):
+        policy = normalize(policy)
     state = initial_state(policy)
     prev = GENESIS
     for index, rec in enumerate(receipts):

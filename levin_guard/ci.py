@@ -17,6 +17,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from levin_guard.language import normalize
 from levin_guard.policy import PolicyError, validate
 
 
@@ -25,7 +26,7 @@ def check_file(path: Path, steps: int) -> dict[str, Any]:
 
     try:
         policy = json.loads(path.read_text())
-        validate(policy)
+        validate(normalize(policy))
     except (OSError, json.JSONDecodeError, PolicyError) as e:
         return {"path": str(path), "status": "error", "detail": str(e)}
     report = analyse(policy, steps)
@@ -42,7 +43,7 @@ def check_file(path: Path, steps: int) -> dict[str, Any]:
         entry["status"] = "proved"
     elif verdict == "hole found":
         entry["status"] = "hole"
-        entry["calls"] = report["counterexample"]
+        entry["calls"] = report["readable"]
         entry["broken_after"] = report["replay"]["broken_after_call"]
     else:
         entry["status"] = "error"
