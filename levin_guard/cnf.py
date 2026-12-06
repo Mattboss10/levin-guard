@@ -22,6 +22,9 @@ class Builder:
     def __init__(self) -> None:
         self.num_vars = 0
         self.clauses: list[tuple[int, ...]] = []
+        # Structural hashing: a gate asked for twice on the same inputs is built once, so
+        # the same expression written twice (in a goal and a helper goal) is the same bits.
+        self._gates: dict[tuple[object, ...], Lit] = {}
         self.true = self.new()
         self.clause(self.true)
 
@@ -48,7 +51,13 @@ class Builder:
             return self.true
         if len(kept) == 1:
             return kept[0]
+        key = ("and", *sorted(set(kept)))
+        if any(-lit in kept for lit in kept):
+            return self.false
+        if key in self._gates:
+            return self._gates[key]
         out = self.new()
+        self._gates[key] = out
         for lit in kept:
             self.clause(-out, lit)
         self.clause(out, *[-lit for lit in kept])
@@ -66,19 +75,34 @@ class Builder:
             return -b
         if b == self.true:
             return -a
+        if a == b:
+            return self.false
+        if a == -b:
+            return self.true
+        # xor(-a, b) = -xor(a, b): hash on positive inputs and fix the sign.
+        sign = (1 if a > 0 else -1) * (1 if b > 0 else -1)
+        key = ("xor", *sorted((abs(a), abs(b))))
+        if key in self._gates:
+            return sign * self._gates[key]
+        a, b = abs(a), abs(b)
         out = self.new()
+        self._gates[key] = out
         self.clause(-out, a, b)
         self.clause(-out, -a, -b)
         self.clause(out, -a, b)
         self.clause(out, a, -b)
-        return out
+        return sign * out
 
     def ite(self, cond: Lit, then: Lit, other: Lit) -> Lit:
         if cond == self.true or then == other:
             return then
         if cond == self.false:
             return other
+        key = ("ite", cond, then, other)
+        if key in self._gates:
+            return self._gates[key]
         out = self.new()
+        self._gates[key] = out
         self.clause(-cond, -then, out)
         self.clause(-cond, then, -out)
         self.clause(cond, -other, out)

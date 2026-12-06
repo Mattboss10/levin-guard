@@ -17,15 +17,19 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
   agent (`proxy.py`), Ed25519-signed receipts (`signing.py`), command line (`cli.py`: check,
   replay, keygen, proxy). Proof core copied from Levin's engine at 2da403c
   (`levin_guard/core/`, no bittensor dependency).
-- Tests: 46 pass (`uv run pytest`), including the proxy as separate processes over stdio and two
+- Tests: 50 pass (`uv run pytest`), including the proxy as separate processes over stdio and two
   agents over HTTP; CI on GitHub builds the pinned solver and checker and runs them.
 - Sample policies: `examples/` (payments, support data, devops IAM, payouts with payees, email
   domains and business hours; each a v1 with a hole and a fixed v2).
 - Solving power (bench/budget.py, 4 CPUs): the feasibility report's hardest question (4
   departments, 10 calls) went from no answer in 2 minutes to proved in 1.2 s (cake_lpr-checked
   proof, 4.9 MB). With suggested helper goals: 4 departments proved for any number of calls in
-  3.3 s, 8 departments in 29 s (split per tool, checked join). Frontier: 16 departments (proved
-  up to 10 calls only); bounded 8 departments x 20 calls split 72 ways left 1 piece unanswered.
+  3.3 s, 8 departments in 29 s (split per tool, checked join). 2026-12-06, after shared gates
+  (structural hashing), sums as balanced trees with inner caps, pieces solved and checked in
+  parallel: `levin-guard check` proves 16 departments for any number of calls in 19 s and 32 in
+  32 s end to end; the induction step alone for 64 departments in 132 s (65 pieces, every proof
+  checked by cake_lpr). Still open: bounded 8 departments x 20 calls (1 of 72 pieces unanswered
+  before these changes; not re-run).
 
 ## Plan (owner approved 2026-12-05)
 - [ ] Weeks 1-2: the proxy against real MCP servers (stdio and HTTP), one session per agent
@@ -44,9 +48,11 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
       windows, per-target counters; the prover suggests helper goals. env:any.
       Done 2026-12-06: language.py (enums, context, per-target counters), helpers.py,
       bounds.py, order.py, per-tool split of the induction step.
-- [ ] Next for solving power: exact linear-arithmetic certificates for sums (so 16+ departments
-      prove instantly, checked by a small exact checker), and sending the hardest pieces to
-      Levin's network. env:any.
+- [x] Solving power for 16+ departments, with every answer still a cake_lpr-checked proof
+      (no new checker needed). env:any. Done 2026-12-06: 16 and 32 departments proved for any
+      number of calls (19 s, 32 s); test_power covers 16.
+- [ ] Next for solving power, when a measured case needs it: per-goal split is built but the
+      budget family has not needed it; sending the hardest pieces to Levin's network. env:any.
 - [ ] Weeks 6-10: a public attack benchmark (AgentDojo) with every proof and replay published.
       env:vm (long runs).
 - [ ] Listing: MCP registry and GitHub Marketplace.
@@ -59,3 +65,4 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 2026-12-05 | cloud | copy Levin's proof core into levin_guard/core instead of depending on certus | certus pulls in bittensor and the subnet; the copied modules use only the standard library
 2026-12-05 | cloud | agent sessions come from the host (X-Agent-Session header or request _meta); unnamed requests share one session | MCP 2026-07-28 is stateless, so a connection no longer identifies an agent; sharing is the stricter default for limits
 2026-12-06 | cloud | raw solving power by shrinking the question (bounds, one order for commuting calls, suggested helper goals, per-tool split) rather than trusting a faster unchecked solver | every answer still carries a cake_lpr-checked proof or a replayed counterexample
+2026-12-06 | cloud | 16+ departments by reshaping the question (shared gates, balanced sum trees with inner caps, per-goal split, parallel pieces) instead of a linear-arithmetic checker | keeps G1 as written: every "no" is still an LRAT proof accepted by cake_lpr

@@ -16,14 +16,16 @@ not only up to a bound (proof by induction, with the initial state checked direc
 every piece's proof is checked and the pieces must cover every case.
 """
 
+import os
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from levin_guard.bounds import initial_bounds, next_bounds
 from levin_guard.cnf import BV, Builder, Lit, bv_value, lit_value, truth, width_of
-from levin_guard.core.answer import Answer, AnswerKind, model_answer
+from levin_guard.core.answer import Answer, AnswerKind, model_answer, verify_answer
 from levin_guard.core.cubes import split, with_cube
 from levin_guard.core.dimacs import CNF
 from levin_guard.core.join import join
@@ -42,6 +44,7 @@ class Encoded:
     cnf: CNF
     steps: list[dict[str, Any]] = field(default_factory=list)
     states: list[dict[str, Any]] = field(default_factory=list)
+    goals: list[Lit] = field(default_factory=list)  # each invariant after the last step
 
 
 def _width(spec: Mapping[str, Any]) -> int:
@@ -161,6 +164,7 @@ def encode(
     enc.states = states
     if fixed is None:
         checked = states[1:] if start == "initial" else states[-1:]
+        enc.goals = [_cond(b, c, states[-1], {}) for c in policy.get("invariants", [])]
         b.clause(*[-_invariants(b, policy, s) for s in checked])
     else:
         for step, (tool, args) in zip(enc.steps, fixed, strict=True):
@@ -325,32 +329,88 @@ def step_cubes(enc: Encoded) -> list[tuple[int, ...]]:
     return [tuple(-x for x in sels[:i]) + (sels[i],) for i in range(len(sels))] + [tuple(-x for x in sels)]
 
 
+def goal_cubes(enc: Encoded, cube: tuple[int, ...]) -> list[tuple[int, ...]]:
+    """A tool's piece split once more, by which goal breaks first after the call (goal 1
+    breaks; 1 holds and 2 breaks; ...; all hold, which the formula rules out). Extending
+    one leaf of a decision tree by another complete tree keeps the pieces covering."""
+    used = {abs(x) for x in cube} | {1}  # variable 1 is the constant true
+    goals: list[int] = []
+    for g in enc.goals:
+        if abs(g) not in used:
+            used.add(abs(g))
+            goals.append(g)
+    if not goals:
+        return [cube]
+    return [cube + tuple(goals[:i]) + (-goals[i],) for i in range(len(goals))] + [cube + tuple(goals)]
+
+
+def _solve_piece(cnf: CNF, cube: tuple[int, ...], seconds: float) -> tuple[tuple[int, ...], Answer | None]:
+    result = run_cadical_lrat(with_cube(cnf, cube), seconds, DEFAULT_LRAT_LIMITS.max_proof_bytes)
+    if result.status is Status.UNSAT and result.proof is not None:
+        return cube, Answer(AnswerKind.LRAT, result.proof)
+    if result.status is Status.SAT and result.model is not None:
+        return cube, model_answer(result.model)
+    return cube, None
+
+
+def _solve_pieces(
+    cnf: CNF, cubes: Sequence[tuple[int, ...]], seconds: float
+) -> list[tuple[tuple[int, ...], Answer | None]]:
+    """Each piece in its own solver process, as many at once as there are CPUs."""
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
+        return list(pool.map(lambda c: _solve_piece(cnf, c, seconds), cubes))
+
+
+def _parallel_check(
+    cnf: CNF, results: Sequence[tuple[tuple[int, ...], Answer | None]]
+) -> Callable[[CNF, Answer], bool]:
+    """The join's check, with every piece's proof checked by cake_lpr up front, as many at
+    once as there are CPUs. The join asks about each proof exactly as before (the same
+    piece, the same proof); only the order of the work changes. Models are checked on the
+    spot against the whole formula, as the join asks."""
+    proofs = [(cube, a) for cube, a in results if a is not None and a.kind is AnswerKind.LRAT]
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
+        oks = list(pool.map(lambda p: verify_answer(with_cube(cnf, p[0]), p[1]).ok, proofs))
+    verdicts = {id(a): (with_cube(cnf, cube), ok) for (cube, a), ok in zip(proofs, oks, strict=True)}
+
+    def check(formula: CNF, answer: Answer) -> bool:
+        known = verdicts.get(id(answer))
+        if known is not None and known[0] == formula:
+            return known[1]
+        return verify_answer(formula, answer).ok
+
+    return check
+
+
 def prove_step(policy: Policy, seconds: float = 300) -> Certified:
-    """The induction step: whole if its proof fits, else one piece per tool with Levin's
-    checked join (every piece's proof checked by cake_lpr and the pieces covering every case)."""
+    """The induction step: whole if its proof fits; else one piece per tool, and a tool's
+    piece that is still too big split by goal; then Levin's checked join (every piece's proof
+    checked by cake_lpr and the pieces covering every case)."""
     enc = encode(policy, 1, start="invariant")
     whole = certify(enc.cnf, seconds)
     if whole.outcome != "unknown":
         return whole
     started = time.perf_counter()
-    results: list[tuple[tuple[int, ...], Answer | None]] = []
-    biggest = 0
-    for cube in step_cubes(enc):
-        piece = with_cube(enc.cnf, cube)
-        result = run_cadical_lrat(piece, seconds, DEFAULT_LRAT_LIMITS.max_proof_bytes)
-        if result.status is Status.UNSAT and result.proof is not None:
-            results.append((cube, Answer(AnswerKind.LRAT, result.proof)))
-            biggest = max(biggest, len(result.proof))
-        elif result.status is Status.SAT and result.model is not None:
-            results.append((cube, model_answer(result.model)))
-        else:
-            results.append((cube, None))
+    results = _solve_pieces(enc.cnf, step_cubes(enc), seconds)
+    hard = [cube for cube, answer in results if answer is None]
+    if hard:
+        refined = _solve_pieces(enc.cnf, [c for cube in hard for c in goal_cubes(enc, cube)], seconds)
+        by_tool: dict[tuple[int, ...], list[tuple[tuple[int, ...], Answer | None]]] = {}
+        for cube, answer in refined:
+            by_tool.setdefault(next(h for h in hard if cube[: len(h)] == h), []).append((cube, answer))
+        results = [p for cube, answer in results for p in (by_tool.get(cube) or [(cube, answer)])]
+    proofs = [a for _, a in results if a is not None and a.kind is AnswerKind.LRAT]
+    biggest = max((len(a.payload) for a in proofs), default=0)
     solved = time.perf_counter()
-    outcome, _ = join(enc.cnf, results)
+    outcome, _ = join(enc.cnf, results, _parallel_check(enc.cnf, results))
     done = time.perf_counter()
-    reason = "every piece's proof verified and the pieces cover every case" if outcome == "unsat" else outcome
+    reason = (
+        f"{len(results)} pieces: every piece's proof verified and the pieces cover every case"
+        if outcome == "unsat"
+        else outcome
+    )
     return Certified(
-        outcome if outcome != "sat" else "sat",
+        outcome,
         outcome == "unsat",
         reason,
         enc.cnf.num_vars,

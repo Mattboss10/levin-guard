@@ -134,9 +134,9 @@ def normalize(policy: Policy) -> dict[str, Any]:
         index = _indexing_arg(spec, per)
         if index is not None and index not in arg_enums:
             raise PolicyError(f"tool {tool}: {index!r} must be a text argument to pick a counter")
-        targets = enums[arg_enums[index]] if index is not None else [None]
+        targets: list[str | None] = list(enums[arg_enums[index]]) if index is not None else [None]
         for target in targets:
-            fixed = {index: target} if index is not None else {}
+            fixed = {index: target} if index is not None and target is not None else {}
             core_args = {
                 n: (len(enums[a["enum"]]) - 1 if isinstance(a, dict) else a) for n, a in args.items()
             }
@@ -222,11 +222,11 @@ def surface_call(policy: Policy, tool: str, args: Mapping[str, int]) -> tuple[st
     enums = policy.get("enums", {})
     out: dict[str, Any] = {}
     if picked:
-        index, _, value = picked.partition("=")
-        out[index] = value
-    for name, value in args.items():
+        index, _, target = picked.partition("=")
+        out[index] = target
+    for name, number in args.items():
         kind = spec.get("args", {}).get(name)
-        out[name] = enums[kind["enum"]][value] if isinstance(kind, dict) else value
+        out[name] = enums[kind["enum"]][number] if isinstance(kind, dict) else number
     return base, out
 
 

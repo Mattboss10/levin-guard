@@ -9,7 +9,8 @@ reads the policy and writes such facts down:
   `spent + amount <= 100` and the effect is `spent = spent + amount`) gets `spent <= 100`;
 - sums: a field that grows by exactly what one field of a group grows by, in every call that
   touches either (`total = total + amount` alongside `spent_2 = spent_2 + amount`), and starts
-  at the group's sum, gets `total = spent_0 + spent_1 + ...`.
+  at the group's sum, gets `total = spent_0 + spent_1 + ...`, written as a balanced tree of
+  additions, with a cap on every inner sum when the members have caps.
 
 Suggestions never weaken a proof: the prover must prove them together with the goals (they
 hold at the start and survive every allowed call), so a wrong suggestion just fails.
@@ -47,6 +48,7 @@ def suggest(policy: Policy) -> list[list[Any]]:
         if writers and cap is not None and initial[name] <= cap < fields[name]["max"]:
             out.append(["le", ["state", name], ["const", cap]])
 
+    capped = {c[1][1]: c[2][1] for c in out}
     for total in ints:  # sums
         partners: dict[str, str] = {}
         for tool, spec in tools.items():
@@ -71,8 +73,19 @@ def suggest(policy: Policy) -> list[list[Any]]:
             continue
         if initial[total] != sum(initial[f] for f in group):
             continue
-        expr: list[Any] = ["state", group[0]]
-        for f in group[1:]:
-            expr = ["add", expr, ["state", f]]
-        out.append(["eq", ["state", total], expr])
+        out.append(["eq", ["state", total], _tree(group, capped, out)])
     return out
+
+
+def _tree(group: list[str], capped: dict[str, int], out: list[list[Any]]) -> list[Any]:
+    """The group's sum as a balanced tree of two-term additions. When every member has a cap,
+    each inner sum also gets one (the sum of its members' caps), appended to `out`: each step
+    of the proof then only ever adds two numbers, which a SAT solver proves quickly, where one
+    long chain of additions makes it re-derive the whole sum at once."""
+    if len(group) == 1:
+        return ["state", group[0]]
+    half = len(group) // 2
+    expr = ["add", _tree(group[:half], capped, out), _tree(group[half:], capped, out)]
+    if all(f in capped for f in group):
+        out.append(["le", expr, ["const", sum(capped[f] for f in group)]])
+    return expr
