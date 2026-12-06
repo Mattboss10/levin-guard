@@ -21,6 +21,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from levin_guard.bounds import initial_bounds, next_bounds
 from levin_guard.cnf import BV, Builder, Lit, bv_value, lit_value, truth, width_of
 from levin_guard.core.answer import Answer, AnswerKind, model_answer
 from levin_guard.core.cubes import split, with_cube
@@ -29,6 +30,8 @@ from levin_guard.core.join import join
 from levin_guard.core.lrat import DEFAULT_LRAT_LIMITS, check_lrat
 from levin_guard.core.sat_model import check_model
 from levin_guard.core.solvers import Status, run_cadical_lrat
+from levin_guard.helpers import suggest
+from levin_guard.order import commuting_pairs
 from levin_guard.policy import Policy, decide, holds, initial_state, validate
 
 Start = Literal["initial", "invariant"]
@@ -88,6 +91,7 @@ def encode(
     steps: int,
     start: Start = "initial",
     fixed: Sequence[tuple[str, Mapping[str, int]]] | None = None,
+    reorder: bool = True,
 ) -> Encoded:
     """The formula described above. With `fixed`, the calls are given instead of asked
     for and no invariant needs to break: satisfiable exactly when the rules allow every one
@@ -95,25 +99,29 @@ def encode(
     validate(policy)
     b = Builder()
     fields = policy["fields"]
+    bounds = initial_bounds(policy, start)
     state: dict[str, Any] = {}
     for name, spec in fields.items():
         if start == "initial":
             value = policy["initial"][name]
             state[name] = (
-                b.const(value, _width(spec)) if spec["kind"] == "int" else (b.true if value else b.false)
+                b.const(value, width_of(value)) if spec["kind"] == "int" else (b.true if value else b.false)
             )
         elif spec["kind"] == "int":
-            state[name] = b.bv(_width(spec))
-            b.clause(b.ule(state[name], b.const(spec["max"], _width(spec))))
+            # Sized to the bound the invariants allow; values above it break an invariant anyway.
+            state[name] = b.bv(width_of(bounds[name]))
+            b.clause(b.ule(state[name], b.const(spec["max"], width_of(spec["max"]))))
         else:
             state[name] = b.new()
     if start == "invariant":
         b.clause(_invariants(b, policy, state))
     states = [state]
     enc = Encoded(CNF(0, ()))
+    pairs = commuting_pairs(policy) if start == "initial" and reorder else set()
     for _ in range(steps):
         now = states[-1]
         after = dict(now)
+        bounds = next_bounds(policy, bounds)
         sel: dict[str, Lit] = {}
         arg_bits: dict[str, dict[str, BV]] = {}
         for tool, spec in policy["tools"].items():
@@ -130,8 +138,8 @@ def encode(
                 if fspec["kind"] == "int":
                     result = _expr(b, value, now, bits)
                     ok.append(b.ule(result, b.const(fspec["max"], width_of(fspec["max"]))))
-                    w = _width(fspec)
-                    new[target] = (result + [b.false] * w)[:w]  # exact whenever allowed
+                    w = width_of(bounds[target])
+                    new[target] = (result + [b.false] * w)[:w]  # exact whenever allowed (bounds.py)
                 else:
                     new[target] = _cond(b, value, now, bits)
             b.clause(-sel[tool], b.and_(*ok))
@@ -142,6 +150,12 @@ def encode(
                     after[target] = b.ite(sel[tool], value, after[target])
         idle = b.new()
         b.exactly_one([*sel.values(), idle])
+        if fixed is None and enc.steps:
+            last = enc.steps[-1]
+            # Calls in a fixed order where order cannot matter (order.py), idle steps last.
+            b.clause(-last["idle"], idle)
+            for first, second in pairs:
+                b.clause(-last["sel"][second], -sel[first])
         enc.steps.append({"sel": sel, "idle": idle, "args": arg_bits})
         states.append(after)
     enc.states = states
@@ -275,13 +289,69 @@ def analyse(policy: Policy, steps: int) -> dict[str, Any]:
         if bounded.outcome != "unsat" or not bounded.checked:
             report["verdict"] = "unknown"
             return report
-    step = certify(encode(policy, 1, start="invariant").cnf)
+    step = prove_step(policy)
     report["induction"] = step
     if step.outcome == "unsat" and step.checked:
         report["verdict"] = "proved for any number of calls"
-    else:
-        report["verdict"] = f"proved up to {steps} calls"
+        return report
+    # Not provable one call at a time as written: try the suggested helper goals, which must
+    # be proved together with the goals (helpers.py), so they cannot weaken the proof.
+    suggested = [h for h in suggest(policy) if h not in policy.get("invariants", [])]
+    if suggested:
+        stronger = {**policy, "invariants": [*policy.get("invariants", []), *suggested]}
+        if holds(stronger, initial_state(stronger)):
+            step = prove_step(stronger)
+            if step.outcome == "unsat" and step.checked:
+                report["induction"] = step
+                report["helpers"] = suggested
+                report["verdict"] = "proved for any number of calls"
+                return report
+    report["verdict"] = f"proved up to {steps} calls"
     return report
+
+
+def step_cubes(enc: Encoded) -> list[tuple[int, ...]]:
+    """One piece per tool for a one-call question: a complete decision tree over the tool
+    choices (tool 1; not 1 but 2; ...; none of them, the idle step), so the pieces cover
+    every case (core/cubes.covers)."""
+    sels = list(enc.steps[0]["sel"].values())
+    return [tuple(-x for x in sels[:i]) + (sels[i],) for i in range(len(sels))] + [tuple(-x for x in sels)]
+
+
+def prove_step(policy: Policy, seconds: float = 300) -> Certified:
+    """The induction step: whole if its proof fits, else one piece per tool with Levin's
+    checked join (every piece's proof checked by cake_lpr and the pieces covering every case)."""
+    enc = encode(policy, 1, start="invariant")
+    whole = certify(enc.cnf, seconds)
+    if whole.outcome != "unknown":
+        return whole
+    started = time.perf_counter()
+    results: list[tuple[tuple[int, ...], Answer | None]] = []
+    biggest = 0
+    for cube in step_cubes(enc):
+        piece = with_cube(enc.cnf, cube)
+        result = run_cadical_lrat(piece, seconds, DEFAULT_LRAT_LIMITS.max_proof_bytes)
+        if result.status is Status.UNSAT and result.proof is not None:
+            results.append((cube, Answer(AnswerKind.LRAT, result.proof)))
+            biggest = max(biggest, len(result.proof))
+        elif result.status is Status.SAT and result.model is not None:
+            results.append((cube, model_answer(result.model)))
+        else:
+            results.append((cube, None))
+    solved = time.perf_counter()
+    outcome, _ = join(enc.cnf, results)
+    done = time.perf_counter()
+    reason = "every piece's proof verified and the pieces cover every case" if outcome == "unsat" else outcome
+    return Certified(
+        outcome if outcome != "sat" else "sat",
+        outcome == "unsat",
+        reason,
+        enc.cnf.num_vars,
+        len(enc.cnf.clauses),
+        whole.solve_seconds + solved - started,
+        done - solved,
+        proof_bytes=biggest,
+    )
 
 
 def certify_split(cnf: CNF, depth: int, seconds: float = 300) -> dict[str, Any]:
