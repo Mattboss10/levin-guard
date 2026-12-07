@@ -7,8 +7,7 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - G1. Every "no bad sequence exists" is an LRAT proof accepted by cake_lpr; every "this
   sequence breaks a goal" is replayed through the gate. Nothing the solver says is trusted.
 - G2. Every gate decision is a receipt that anyone holding the policy can replay.
-- G3. Runs entirely on the user's machines; nothing leaves by default. Levin's network is an
-  optional helper for hard questions and receives only the numbered formula.
+- G3. Runs entirely on the user's machines; nothing leaves by default.
 - G4. Plugs into MCP first, then CI and A2A, without changing the agent or the tools.
 
 ## Current state (2026-12-06, github.com/Mattboss10/levin-guard, main)
@@ -55,9 +54,12 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
       (no new checker needed). env:any. Done 2026-12-06: 16 and 32 departments proved for any
       number of calls (19 s, 32 s); test_power covers 16.
 - [ ] Next for solving power, when a measured case needs it: per-goal split is built but the
-      budget family has not needed it; sending the hardest pieces to Levin's network. env:any.
+      budget family has not needed it. (Sending pieces to Levin's network is dropped for now:
+      the subnet is shelved, 2026-12-07.) env:any.
 - [ ] Weeks 6-10: a public attack benchmark (AgentDojo) with every proof and replay published.
-      env:vm (long runs).
+      env:any (cloud sessions or GitHub Actions, in pieces; the big VM is being retired).
+- [ ] Copy the sandbox fix from the subnet repo's PR #21 into levin_guard/core (a sandbox that
+      does not start is "unknown", never "invalid proof"). env:any.
 - [ ] Listing: MCP registry and GitHub Marketplace.
       Done 2026-12-07: v0.1.0 released by the owner and listed on GitHub Marketplace; the
       release published levin-guard 0.1.0 to PyPI by trusted publishing (installed from PyPI
@@ -75,3 +77,4 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 2026-12-06 | cloud | 16+ departments by reshaping the question (shared gates, balanced sum trees with inner caps, per-goal split, parallel pieces) instead of a linear-arithmetic checker | keeps G1 as written: every "no" is still an LRAT proof accepted by cake_lpr
 2026-12-07 | cloud | path arguments are sorted into named folders (after following links and `..`), free text passes untouched and unrecorded; a refusal tells the agent which folders exist, outside the receipt | real MCP servers take paths and text, which the core format (whole numbers) could not express; without the hint Claude gave up after one wrong guess
 2026-12-07 | owner | levin-guard v0.1.0 on GitHub Marketplace and PyPI | the report's "be found, not pitched"; the 3-month count of outside teams starts here
+2026-12-07 | owner | Levin's subnet shelved for now and the big VM retired; levin-guard needs neither: the network helper leaves G3 and the plan, the AgentDojo benchmark moves to cloud sessions or GitHub Actions | levin-guard runs on users' machines; its proof core (levin_guard/core) is now the maintained copy
