@@ -83,3 +83,16 @@ def test_free_text_is_never_reasoned_about_and_may_be_left_out() -> None:
     session = Session(policy)
     assert session.call("read_text_file", {"path": "/work/docs/a", "tail": 3}).allowed
     assert not session.call("read_text_file", {"path": "/work/docs/a", "other": 1}).allowed  # undeclared
+
+
+def test_refusals_are_explained_in_the_policy_s_own_words() -> None:
+    from levin_guard.language import explain
+
+    assert explain(V2, "pay", {"payee": "mallory", "amount": 5}) == "payee must be one of: alice, bob, carol"
+    money = json.loads((EXAMPLES / "payments-v1.json").read_text())
+    session = Session(money)
+    reasons = [session.call("transfer_money", {"amount": a}).reason for a in (4, 5, 4)]
+    assert reasons[-1] == "would break invariant 1"  # the receipt keeps the gate's exact words
+    assert explain(money, "transfer_money", {"amount": 4}, reasons[-1]) == (
+        "the goal it would break: spent_today <= 10"
+    )

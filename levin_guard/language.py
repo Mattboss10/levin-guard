@@ -260,18 +260,58 @@ def clock_context(policy: Policy, now: datetime | None = None) -> dict[str, int]
     return {k: values[k] for k in policy.get("context", {})}
 
 
-def explain(policy: Policy, tool: str, args: Mapping[str, Any]) -> str | None:
-    """For the agent, not the receipt: why a path argument was refused, naming the folders
-    the policy knows (an agent that guessed a wrong path can then correct it)."""
+def render(x: Any) -> str:
+    """A condition or expression as people read it: ["le", ["state", "writes"], ["const", 20]]
+    becomes "writes <= 20"."""
+    if not isinstance(x, list) or not x:
+        return json.dumps(x)
+    op, rest = x[0], x[1:]
+    infix = {"le": "<=", "eq": "==", "add": "+"}
+    if op in infix:
+        return f"{render(rest[0])} {infix[op]} {render(rest[1])}"
+    if op in ("state", "flag", "arg", "ctx"):
+        return str(rest[0]) + (f"[{render(rest[1])}]" if len(rest) > 1 else "")
+    if op == "const":
+        return str(rest[0])
+    if op in ("true", "false"):
+        return op
+    if op == "not":
+        return f"not {render(rest[0])}"
+    if op in ("and", "or"):
+        return "(" + f" {op} ".join(render(r) for r in rest) + ")"
+    if op == "is":
+        return f"{render(rest[0])} is {rest[1]}"
+    if op == "in":
+        return f"{render(rest[0])} in {', '.join(map(str, rest[1]))}"
+    return json.dumps(x)
+
+
+def explain(policy: Policy, tool: str, args: Mapping[str, Any], reason: str = "") -> str | None:
+    """For the agent, not the receipt: why a call was refused, in the policy's own words. A path
+    in no known folder names the folders; a text value outside its list names the list; a
+    broken goal is written out. The receipt keeps the gate's exact reason."""
     spec = policy.get("tools", {}).get(tool, {})
     for name, kind in spec.get("args", {}).items():
-        if isinstance(kind, dict) and "path" in kind and name in args:
-            if classify_path(kind, args[name]) is None:
-                folders = "; ".join(f"{c}: {', '.join(d)}" for c, d in kind["path"].items())
-                root = f" Relative paths are read from {kind['root']}." if "root" in kind else ""
-                return (
-                    f"{name} {str(args[name])[:200]!r} is in none of the policy's folders ({folders}).{root}"
-                )
+        if not isinstance(kind, dict) or name not in args:
+            continue
+        if "path" in kind and classify_path(kind, args[name]) is None:
+            folders = "; ".join(f"{c}: {', '.join(d)}" for c, d in kind["path"].items())
+            root = f" Relative paths are read from {kind['root']}." if "root" in kind else ""
+            given = str(args[name])[:200]
+            return f"{name} {given!r} is in none of the policy's folders ({folders}).{root}"
+        if "enum" in kind:
+            values = policy.get("enums", {}).get(kind["enum"], [])
+            if args[name] not in values:
+                return f"{name} must be one of: {', '.join(map(str, values))}"
+    if reason.startswith("would break invariant "):
+        try:
+            index = int(reason.rsplit(" ", 1)[1]) - 1
+            goal = (
+                normalize(policy)["invariants"][index] if is_extended(policy) else policy["invariants"][index]
+            )
+        except (ValueError, IndexError, KeyError, PolicyError):
+            return None
+        return f"the goal it would break: {render(goal)}"
     return None
 
 
