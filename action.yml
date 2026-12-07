@@ -1,7 +1,5 @@
 name: levin-guard policy check
-description: >-
-  Proves that an AI agent policy's goals hold for every sequence of allowed tool calls, or
-  shows the exact calls that break one. Every proof is checked by a formally verified checker.
+description: Proves an AI agent policy holds for every sequence of allowed tool calls, or shows the calls that break it.
 author: Matthew Cohen
 branding:
   icon: shield

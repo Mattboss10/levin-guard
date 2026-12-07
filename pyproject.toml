@@ -1,11 +1,23 @@
 [project]
 name = "levin-guard"
 version = "0.1.0"
-description = "A proof-checked policy gate for AI agents' tool calls (MCP, A2A, CI)"
+description = "A proof-checked policy gate for AI agents' tool calls: an MCP proxy, a prover and replayable receipts"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 dependencies = []
+authors = [{ name = "Matthew Cohen" }]
+keywords = ["mcp", "ai-agents", "policy", "formal-verification", "sat"]
+classifiers = [
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+  "Topic :: Software Development :: Testing",
+]
+
+[project.urls]
+Homepage = "https://github.com/Mattboss10/levin-guard"
+Issues = "https://github.com/Mattboss10/levin-guard/issues"
 
 [project.optional-dependencies]
 mcp = ["mcp==2.3.0", "cryptography>=44"]
@@ -20,6 +32,14 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["levin_guard"]
+
+[tool.hatch.build.targets.wheel.force-include]
+# `levin-guard install-solvers` from an installed package: the script and its pins.
+"tools/install_solvers.sh" = "levin_guard/_tools/tools/install_solvers.sh"
+"tools/versions.lock" = "levin_guard/_tools/tools/versions.lock"
+
+[tool.hatch.build.targets.sdist]
+include = ["levin_guard", "tools", "examples", "tests", "README.md", "LICENSE", "action.yml"]
 
 [tool.ruff]
 line-length = 110

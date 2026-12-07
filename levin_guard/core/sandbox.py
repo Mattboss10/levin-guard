@@ -51,11 +51,18 @@ _REPO_TOOLS = Path(__file__).resolve().parents[2] / ".tools"
 def tool_path(name: str) -> Path:
     """Pinned binary built by tools/install_solvers.sh. Never falls back to PATH."""
     # LEVIN-GUARD: LEVIN_TOOLS_DIR first; CERTUS_TOOLS_DIR still works.
+    # LEVIN-GUARD: without a setting, a checkout's .tools, else ~/.levin-guard-tools (where
+    # `levin-guard install-solvers` and the GitHub Action put them).
     env = os.environ.get("LEVIN_TOOLS_DIR") or os.environ.get("CERTUS_TOOLS_DIR")
-    base = Path(env) if env else _REPO_TOOLS
+    if env:
+        base = Path(env)
+    elif (_REPO_TOOLS / "bin" / name).is_file():
+        base = _REPO_TOOLS
+    else:
+        base = Path.home() / ".levin-guard-tools"
     path = base / "bin" / name
     if not (path.is_file() and os.access(path, os.X_OK)):
-        raise FileNotFoundError(f"{path} not found; run `make solvers`")
+        raise FileNotFoundError(f"{path} not found; run `levin-guard install-solvers`")
     return path
 
 

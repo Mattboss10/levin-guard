@@ -1,0 +1,27 @@
+name: publish
+# On every published GitHub release (the same release that lists the action on Marketplace),
+# build the package and upload it to PyPI with trusted publishing: PyPI trusts this workflow
+# directly, so no PyPI token is stored anywhere.
+# One-time setup on pypi.org: a "pending publisher" for project levin-guard, owner Mattboss10,
+# repository levin-guard, workflow publish.yml, environment pypi.
+# https://docs.pypi.org/trusted-publishers/adding-a-publisher/
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  pypi:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: The release tag must match the package version
+        run: |
+          version="$(grep -m1 '^version = ' pyproject.toml | cut -d'"' -f2)"
+          [ "${GITHUB_REF_NAME#v}" = "$version" ] || { echo "::error::tag $GITHUB_REF_NAME, pyproject $version"; exit 1; }
+      - run: uv build
+      - uses: pypa/gh-action-pypi-publish@release/v1

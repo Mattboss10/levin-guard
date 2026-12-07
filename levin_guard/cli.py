@@ -6,6 +6,9 @@ levin-guard check POLICY.json [--steps 8] [--proofs DIR]
     2: no answer or a broken policy. Every answer is checked before it is printed.
 levin-guard replay POLICY.json RECEIPTS.jsonl
     Recheck every decision in a receipt file. Exit 0 if all replay, 1 if not.
+levin-guard install-solvers
+    Build the pinned solver (CaDiCaL) and proof checker (cake_lpr) that `check` uses, into
+    ~/.levin-guard-tools (or $LEVIN_TOOLS_DIR). Needs git, make, gcc and g++.
 levin-guard proxy POLICY.json [--receipts FILE] -- COMMAND [ARGS...]
     Serve an MCP server on stdin/stdout that forwards to the MCP server started by
     COMMAND, through the gate.
@@ -80,6 +83,21 @@ def _keygen(args: argparse.Namespace) -> int:
     return 0
 
 
+def _install(args: argparse.Namespace) -> int:
+    import subprocess
+
+    here = Path(__file__).resolve().parent
+    # In a checkout: tools/ at the top; installed from a wheel: a copy inside the package.
+    places = [here.parent / "tools", here / "_tools" / "tools"]
+    script = next((p / "install_solvers.sh" for p in places if (p / "install_solvers.sh").is_file()), None)
+    if script is None:
+        print("levin-guard: install_solvers.sh is missing from this installation", file=sys.stderr)
+        return 2
+    env = dict(os.environ)
+    env.setdefault("LEVIN_TOOLS_DIR", str(Path.home() / ".levin-guard-tools"))
+    return subprocess.run(["bash", str(script), "cadical", "cake_lpr"], env=env, check=False).returncode
+
+
 def _proxy(args: argparse.Namespace) -> int:
     import anyio
 
@@ -126,6 +144,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     k = sub.add_parser("keygen", help="make a signing key for receipts")
     k.add_argument("key", type=Path)
     k.set_defaults(run=_keygen)
+    i = sub.add_parser("install-solvers", help="build the pinned solver and proof checker for check")
+    i.set_defaults(run=_install)
     p = sub.add_parser("proxy", help="serve the gate in front of an MCP server")
     p.add_argument("policy", type=Path)
     p.add_argument("--receipts", type=Path, help="folder for receipts, one file per agent session")

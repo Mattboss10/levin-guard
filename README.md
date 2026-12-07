@@ -1,25 +1,33 @@
 # levin-guard
 
-A proof-checked policy gate for AI agents' tool calls. You write your company's rules and
-goals for each tool once (plain JSON). Then:
+**Rules for your AI agents' tool calls, with proof that they hold.**
 
-- **The gate** checks every tool call before it runs: is the tool allowed, are the arguments
-  in range, does the rule allow it given what happened earlier in the session, and would
-  every goal still hold? It answers in microseconds and writes a receipt that anyone holding
-  the policy can replay.
+You write, in JSON, what each tool may do and what must never happen ("never write a file
+after reading `secrets/`", "at most $5,000 a day"). Then:
+
+- **The gate** sits between the agent and its MCP server. Every call is allowed or refused
+  before it runs; a refused call never reaches the tool. Every decision is a signed receipt
+  that anyone holding the policy can replay.
 - **The prover** checks the rules before they go live: could *any* sequence of allowed calls
-  break a goal? A "no" comes with a proof checked by cake_lpr, a formally verified checker.
-  A "yes" comes with the exact calls, replayed through the gate.
+  break a goal? "No" comes with a proof checked by cake_lpr, a formally verified checker. "Yes"
+  comes with the exact calls, replayed through the gate.
+- **The GitHub Action** runs the prover on every pull request that changes a policy.
 
-Everything runs on your machines. Nothing is sent anywhere.
+It runs on your machines; nothing is sent anywhere. Tested with Claude Code in front of the
+reference filesystem MCP server (`bench/claude_code_results.md`).
 
 ## Try it
 
 ```
-uv sync --extra dev
-tools/install_solvers.sh cadical cake_lpr        # pinned solver and proof checker -> .tools/bin
-uv run levin-guard check examples/payments-v1.json   # a hole: the calls that break the daily limit
-uv run levin-guard check examples/payments-v2.json   # the fix, proved for any number of calls
+pip install "levin-guard[mcp]"
+levin-guard install-solvers        # builds the pinned solver and proof checker (git, make, gcc)
+```
+
+From a clone of this repository (for the sample policies):
+
+```
+levin-guard check examples/files-v1.json   # a hole: read a secret, then write a draft
+levin-guard check examples/files-v2.json   # the fix, proved for any number of calls
 ```
 
 Put the gate in front of an MCP server. On stdio (for example as the command in Claude
@@ -41,8 +49,8 @@ server (in your terminal, from this repository):
 
 ```
 npm install @modelcontextprotocol/server-filesystem@2.4.2
-claude mcp add files -- uv --directory "$PWD" run levin-guard proxy policy.json \
-  --receipts receipts/ -- "$PWD/node_modules/.bin/mcp-server-filesystem" /path/to/work
+claude mcp add files -- levin-guard proxy "$PWD/policy.json" --receipts "$PWD/receipts" \
+  -- "$PWD/node_modules/.bin/mcp-server-filesystem" /path/to/work
 ```
 
 A refused call returns "denied by policy" with the reason, and the folders the agent may use;
