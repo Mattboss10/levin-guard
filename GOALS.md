@@ -59,6 +59,10 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - [ ] Weeks 6-10: a public attack benchmark (AgentDojo) with every proof and replay published.
       env:vm (long runs).
 - [ ] Listing: MCP registry and GitHub Marketplace.
+      Done 2026-12-07: v0.1.0 released by the owner and listed on GitHub Marketplace; the
+      release published levin-guard 0.1.0 to PyPI by trusted publishing (installed from PyPI
+      in a fresh environment: install-solvers built the tools, files-v2 proved). Left: the
+      MCP registry, if the gate fits it (it is a proxy, not a server of its own).
 
 ## Open questions for the owner
 - Product name: the repository is levin-guard; keep it as the name?
@@ -70,3 +74,4 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 2026-12-06 | cloud | raw solving power by shrinking the question (bounds, one order for commuting calls, suggested helper goals, per-tool split) rather than trusting a faster unchecked solver | every answer still carries a cake_lpr-checked proof or a replayed counterexample
 2026-12-06 | cloud | 16+ departments by reshaping the question (shared gates, balanced sum trees with inner caps, per-goal split, parallel pieces) instead of a linear-arithmetic checker | keeps G1 as written: every "no" is still an LRAT proof accepted by cake_lpr
 2026-12-07 | cloud | path arguments are sorted into named folders (after following links and `..`), free text passes untouched and unrecorded; a refusal tells the agent which folders exist, outside the receipt | real MCP servers take paths and text, which the core format (whole numbers) could not express; without the hint Claude gave up after one wrong guess
+2026-12-07 | owner | levin-guard v0.1.0 on GitHub Marketplace and PyPI | the report's "be found, not pitched"; the 3-month count of outside teams starts here
