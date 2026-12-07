@@ -17,7 +17,7 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
   agent (`proxy.py`), Ed25519-signed receipts (`signing.py`), command line (`cli.py`: check,
   replay, keygen, proxy). Proof core copied from Levin's engine at 2da403c
   (`levin_guard/core/`, no bittensor dependency).
-- Tests: 50 pass (`uv run pytest`), including the proxy as separate processes over stdio and two
+- Tests: 53 pass (`uv run pytest`), including the proxy as separate processes over stdio and two
   agents over HTTP; CI on GitHub builds the pinned solver and checker and runs them.
 - Sample policies: `examples/` (payments, support data, devops IAM, payouts with payees, email
   domains and business hours; each a v1 with a hole and a fixed v2).
@@ -32,12 +32,15 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
   before these changes; not re-run).
 
 ## Plan (owner approved 2026-12-05)
-- [ ] Weeks 1-2: the proxy against real MCP servers (stdio and HTTP), one session per agent
+- [x] Weeks 1-2: the proxy against real MCP servers (stdio and HTTP), one session per agent
       session, receipts signed with the company's key. env:any. Exit: Claude Code runs a
       real MCP server through the proxy; a denied call never reaches it.
       Done: stdio and HTTP proxy, sessions by X-Agent-Session header or request _meta, signed
-      receipts. Left: run it from Claude Code against a published MCP server (needs the
-      owner's machine or the VM).
+      receipts. Done 2026-12-07 in the cloud sandbox: Claude Code 2.1.337 headless, the
+      published filesystem server (2.4.2) behind the proxy, 3 of 3 runs: allowed calls
+      worked, every denied call left the folder untouched, signed receipts replay
+      (bench/claude_code_results.md). tests/test_real_server.py repeats it in CI without
+      Claude. New in the language for it: path classes and free-text arguments.
 - [x] Weeks 2-4: GitHub Action that runs `levin-guard check` on policy pull requests and
       posts the calls that break a goal. env:any. Exit: green on a fixed policy, red with the
       calls on a broken one, in this repo's own CI.
@@ -66,3 +69,4 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 2026-12-05 | cloud | agent sessions come from the host (X-Agent-Session header or request _meta); unnamed requests share one session | MCP 2026-07-28 is stateless, so a connection no longer identifies an agent; sharing is the stricter default for limits
 2026-12-06 | cloud | raw solving power by shrinking the question (bounds, one order for commuting calls, suggested helper goals, per-tool split) rather than trusting a faster unchecked solver | every answer still carries a cake_lpr-checked proof or a replayed counterexample
 2026-12-06 | cloud | 16+ departments by reshaping the question (shared gates, balanced sum trees with inner caps, per-goal split, parallel pieces) instead of a linear-arithmetic checker | keeps G1 as written: every "no" is still an LRAT proof accepted by cake_lpr
+2026-12-07 | cloud | path arguments are sorted into named folders (after following links and `..`), free text passes untouched and unrecorded; a refusal tells the agent which folders exist, outside the receipt | real MCP servers take paths and text, which the core format (whole numbers) could not express; without the hint Claude gave up after one wrong guess

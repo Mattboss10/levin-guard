@@ -9,6 +9,15 @@ Additions over the core format (policy.py):
 - Context: "context": {"hour": 23, "weekday": 6} declares values the gate fills in at call time
   (UTC clock by default; Monday is 0), read with ["ctx", "hour"]. The prover treats them as any
   value in range at every call. Receipts record them, so replay is exact.
+- Free text: an argument declared {"text": "any"} (file contents, a message body) is passed to
+  the tool untouched and never reasoned about; it may be left out of a call. Receipts do not
+  record it.
+- Path classes: an argument declared {"path": {"drafts": ["/work/drafts"], "secrets":
+  ["/work/secrets"]}, "root": "/work"} takes the name of the first class whose folder holds the
+  path (in declaration order), read with "is" and "in" like a text value. A relative path is
+  read against "root". The path is made absolute and normalized first, and links are
+  followed (os.path.realpath) unless "resolve": false; a path in no class, or not text, is
+  denied.
 - Per-target counters: a field {"kind": "int", "max": 20, "per": "payee"} keeps one counter per
   value of the enum "payee". Read it as ["state", "sent", ["arg", "payee"]] and write it with the
   effect key "sent[payee]" (the counter for the payee named in the call). In goals,
@@ -22,6 +31,8 @@ call the same way; `surface_call` maps a core call back for people to read.
 
 import copy
 import json
+import os
+import posixpath
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
@@ -31,9 +42,73 @@ from levin_guard.policy import Policy, PolicyError
 CONTEXT_RANGES = {"hour": 23, "weekday": 6, "minute": 59}
 
 
+def _arg_kinds(policy: Policy) -> list[Any]:
+    return [a for spec in policy.get("tools", {}).values() for a in spec.get("args", {}).values()]
+
+
 def is_extended(policy: Policy) -> bool:
     text = json.dumps(policy)
+    if any(isinstance(a, dict) and ("path" in a or "text" in a) for a in _arg_kinds(policy)):
+        return True
     return any(k in policy for k in ("enums", "context")) or '"per"' in text or '"enum"' in text
+
+
+def _path_enum(tool: str, arg: str) -> str:
+    return f"@path:{tool}.{arg}"
+
+
+def _desugar(policy: Policy) -> dict[str, Any]:
+    """Path classes become text values (one list per argument) and free-text arguments leave
+    the core call."""
+    out = copy.deepcopy(dict(policy))
+    enums = dict(out.get("enums", {}))
+    for tool, spec in out.get("tools", {}).items():
+        args = {}
+        for name, kind in spec.get("args", {}).items():
+            if isinstance(kind, dict) and "text" in kind:
+                if kind["text"] != "any":
+                    raise PolicyError(f"tool {tool}: argument {name}: text must be 'any'")
+                continue
+            if isinstance(kind, dict) and "path" in kind:
+                classes = kind["path"]
+                if (
+                    not isinstance(classes, dict)
+                    or not classes
+                    or any(
+                        not isinstance(v, list)
+                        or not all(isinstance(d, str) and d.startswith("/") for d in v)
+                        for v in classes.values()
+                    )
+                ):
+                    raise PolicyError(
+                        f"tool {tool}: argument {name}: path classes map names to absolute folders"
+                    )
+                enums[_path_enum(tool, name)] = list(classes)
+                args[name] = {"enum": _path_enum(tool, name)}
+                continue
+            args[name] = kind
+        spec["args"] = args
+    if enums:
+        out["enums"] = enums
+    return out
+
+
+def classify_path(kind: Mapping[str, Any], value: Any) -> str | None:
+    """The class a path argument falls in (module docstring), or None."""
+    if not isinstance(value, str) or not value or "\0" in value:
+        return None
+    root = kind.get("root", "/")
+    path = posixpath.normpath(posixpath.join(root, value))
+    if kind.get("resolve", True):
+        path = os.path.realpath(path)
+    for name, folders in kind["path"].items():
+        for folder in folders:
+            folder = posixpath.normpath(folder)
+            if kind.get("resolve", True):
+                folder = os.path.realpath(folder)
+            if path == folder or path.startswith(folder.rstrip("/") + "/"):
+                return str(name)
+    return None
 
 
 def _enums(policy: Policy) -> dict[str, list[str]]:
@@ -78,6 +153,7 @@ def normalize(policy: Policy) -> dict[str, Any]:
     """The core policy (module docstring). Raises PolicyError on a malformed extension."""
     if not is_extended(policy):
         return copy.deepcopy(dict(policy))
+    policy = _desugar(policy)
     enums, context = _enums(policy), _context(policy)
     per = {name: spec["per"] for name, spec in policy["fields"].items() if "per" in spec}
     for name, enum in per.items():
@@ -184,6 +260,21 @@ def clock_context(policy: Policy, now: datetime | None = None) -> dict[str, int]
     return {k: values[k] for k in policy.get("context", {})}
 
 
+def explain(policy: Policy, tool: str, args: Mapping[str, Any]) -> str | None:
+    """For the agent, not the receipt: why a path argument was refused, naming the folders
+    the policy knows (an agent that guessed a wrong path can then correct it)."""
+    spec = policy.get("tools", {}).get(tool, {})
+    for name, kind in spec.get("args", {}).items():
+        if isinstance(kind, dict) and "path" in kind and name in args:
+            if classify_path(kind, args[name]) is None:
+                folders = "; ".join(f"{c}: {', '.join(d)}" for c, d in kind["path"].items())
+                root = f" Relative paths are read from {kind['root']}." if "root" in kind else ""
+                return (
+                    f"{name} {str(args[name])[:200]!r} is in none of the policy's folders ({folders}).{root}"
+                )
+    return None
+
+
 def core_call(
     policy: Policy, tool: str, args: Mapping[str, Any], context: Mapping[str, int] | None = None
 ) -> tuple[str, dict[str, Any]]:
@@ -191,12 +282,21 @@ def core_call(
     spec = policy["tools"].get(tool)
     if spec is None:
         return tool, dict(args)  # the gate denies unknown tools
+    raw = spec.get("args", {})
+    policy = _desugar(policy)
+    spec = policy["tools"][tool]
     enums = policy.get("enums", {})
     declared = spec.get("args", {})
     out: dict[str, Any] = {}
     for name, value in args.items():
         kind = declared.get(name)
-        if isinstance(kind, dict):
+        given = raw.get(name)
+        if isinstance(given, dict) and "text" in given:
+            continue  # free text: passed to the tool, never reasoned about
+        if isinstance(given, dict) and "path" in given:
+            picked = classify_path(given, value)
+            out[name] = enums[kind["enum"]].index(picked) if picked is not None else -1
+        elif isinstance(kind, dict):
             values = enums[kind["enum"]]
             # A value outside the list becomes -1, which the gate denies as out of range
             # (and replay denies the same way).
@@ -217,6 +317,7 @@ def core_call(
 
 def surface_call(policy: Policy, tool: str, args: Mapping[str, int]) -> tuple[str, dict[str, Any]]:
     """A core call as people wrote the policy: tool names, text values and context."""
+    policy = _desugar(policy)
     base, _, picked = tool.partition("@")
     spec = policy["tools"].get(base, {})
     enums = policy.get("enums", {})

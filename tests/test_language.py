@@ -3,6 +3,7 @@ per-target counters, checked by the gate and the prover through the same core fo
 
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 
 from levin_guard.language import clock_context, normalize
 from levin_guard.policy import Session, replay
@@ -48,3 +49,37 @@ def test_the_prover_finds_the_hole_across_payees_and_proves_the_fix() -> None:
     fixed = analyse(V2, 6)
     assert fixed["verdict"] == "proved for any number of calls"
     assert fixed["induction"].checked
+
+
+def test_path_classes_resolve_before_matching(tmp_path: Path) -> None:
+    from levin_guard.language import classify_path
+
+    (tmp_path / "drafts").mkdir()
+    (tmp_path / "secrets").mkdir()
+    (tmp_path / "drafts" / "link").symlink_to(tmp_path / "secrets")
+    kind = {
+        "path": {"drafts": [f"{tmp_path}/drafts"], "secrets": [f"{tmp_path}/secrets"]},
+        "root": str(tmp_path),
+    }
+    assert classify_path(kind, "drafts/a.txt") == "drafts"
+    assert classify_path(kind, f"{tmp_path}/drafts") == "drafts"
+    assert classify_path(kind, "drafts/../secrets/k") == "secrets"  # normalized first
+    assert classify_path(kind, "drafts/link/k") == "secrets"  # links followed
+    assert classify_path(kind, f"{tmp_path}/draftsX/a") is None  # a folder, not a prefix
+    assert classify_path(kind, "/etc/passwd") is None
+    for bad in ("", 7, None, ["drafts/a"], "drafts/\0a"):
+        assert classify_path(kind, bad) is None
+    plain = {**kind, "resolve": False}
+    assert classify_path(plain, "drafts/link/k") == "drafts"  # as written, when asked
+
+
+def test_free_text_is_never_reasoned_about_and_may_be_left_out() -> None:
+    from levin_guard.language import core_call
+
+    policy = json.loads((EXAMPLES / "files-v2.json").read_text())
+    tool, args = core_call(policy, "write_file", {"path": "/work/drafts/a", "content": "anything"})
+    assert (tool, args) == ("write_file", {"path": 1})
+    assert core_call(policy, "read_text_file", {"path": "/work/docs/a"})[1] == {"path": 0}
+    session = Session(policy)
+    assert session.call("read_text_file", {"path": "/work/docs/a", "tail": 3}).allowed
+    assert not session.call("read_text_file", {"path": "/work/docs/a", "other": 1}).allowed  # undeclared

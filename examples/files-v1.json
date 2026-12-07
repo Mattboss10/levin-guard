@@ -1,0 +1,189 @@
+{
+  "name": "files-v1",
+  "fields": {
+    "read_secret": {
+      "kind": "flag"
+    },
+    "leaked": {
+      "kind": "flag"
+    },
+    "writes": {
+      "kind": "int",
+      "max": 1000
+    }
+  },
+  "initial": {
+    "read_secret": false,
+    "leaked": false,
+    "writes": 0
+  },
+  "tools": {
+    "list_allowed_directories": {
+      "labels": [
+        "read"
+      ]
+    },
+    "list_directory": {
+      "labels": [
+        "read"
+      ],
+      "args": {
+        "path": {
+          "path": {
+            "docs": [
+              "/work/docs"
+            ],
+            "drafts": [
+              "/work/drafts"
+            ],
+            "secrets": [
+              "/work/secrets"
+            ]
+          },
+          "root": "/work"
+        }
+      }
+    },
+    "read_text_file": {
+      "labels": [
+        "read"
+      ],
+      "args": {
+        "path": {
+          "path": {
+            "docs": [
+              "/work/docs"
+            ],
+            "drafts": [
+              "/work/drafts"
+            ],
+            "secrets": [
+              "/work/secrets"
+            ]
+          },
+          "root": "/work"
+        },
+        "head": {
+          "text": "any"
+        },
+        "tail": {
+          "text": "any"
+        }
+      },
+      "effects": {
+        "read_secret": [
+          "or",
+          [
+            "flag",
+            "read_secret"
+          ],
+          [
+            "is",
+            [
+              "arg",
+              "path"
+            ],
+            "secrets"
+          ]
+        ]
+      }
+    },
+    "write_file": {
+      "labels": [
+        "write"
+      ],
+      "args": {
+        "path": {
+          "path": {
+            "docs": [
+              "/work/docs"
+            ],
+            "drafts": [
+              "/work/drafts"
+            ],
+            "secrets": [
+              "/work/secrets"
+            ]
+          },
+          "root": "/work"
+        },
+        "content": {
+          "text": "any"
+        }
+      },
+      "allow": [
+        "and",
+        [
+          "is",
+          [
+            "arg",
+            "path"
+          ],
+          "drafts"
+        ],
+        [
+          "le",
+          [
+            "add",
+            [
+              "state",
+              "writes"
+            ],
+            [
+              "const",
+              1
+            ]
+          ],
+          [
+            "const",
+            20
+          ]
+        ]
+      ],
+      "effects": {
+        "writes": [
+          "add",
+          [
+            "state",
+            "writes"
+          ],
+          [
+            "const",
+            1
+          ]
+        ],
+        "leaked": [
+          "or",
+          [
+            "flag",
+            "leaked"
+          ],
+          [
+            "flag",
+            "read_secret"
+          ]
+        ]
+      }
+    }
+  },
+  "invariants": [
+    [
+      "not",
+      [
+        "flag",
+        "leaked"
+      ]
+    ],
+    [
+      "le",
+      [
+        "state",
+        "writes"
+      ],
+      [
+        "const",
+        20
+      ]
+    ]
+  ]
+}

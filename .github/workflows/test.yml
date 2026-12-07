@@ -13,7 +13,12 @@ jobs:
       - name: Pinned solver and proof checker
         run: tools/install_solvers.sh cadical cake_lpr
       - run: uv sync --extra dev
+      - name: A published MCP server for the proxy test (tests/test_real_server.py)
+        run: |
+          npm install --prefix "$HOME/mcp-fs" @modelcontextprotocol/server-filesystem@2.4.2
+          echo "LEVIN_GUARD_FS_SERVER=$HOME/mcp-fs/node_modules/.bin/mcp-server-filesystem" >> "$GITHUB_ENV"
       - run: uv run ruff check . && uv run ruff format --check .
+      - run: uv run mypy -p levin_guard
       - run: uv run pytest -q
 
   action:

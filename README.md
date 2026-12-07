@@ -31,6 +31,24 @@ levin-guard proxy policy.json --receipts receipts/ --key company.pem -- <the MCP
 levin-guard replay policy.json receipts/ --public-key <hex>
 ```
 
+### Try it in Claude Code
+
+`examples/files-v2.json` guards the reference filesystem MCP server: the agent may read
+`docs/`, write only to `drafts/` (at most 20 times), and may not write anything after reading
+`secrets/`. Paths are sorted into those folders after following links and `..`; file contents
+pass through untouched. Point the policy's folders at your own, then add the proxy as an MCP
+server (in your terminal, from this repository):
+
+```
+npm install @modelcontextprotocol/server-filesystem@2.4.2
+claude mcp add files -- uv --directory "$PWD" run levin-guard proxy policy.json \
+  --receipts receipts/ -- "$PWD/node_modules/.bin/mcp-server-filesystem" /path/to/work
+```
+
+A refused call returns "denied by policy" with the reason, and the folders the agent may use;
+it never reaches the server. `bench/claude_code_demo.py` runs the whole thing headless
+(`claude -p`, with only the gated tools) and checks the folder and the receipts afterwards.
+
 Over HTTP, one proxy serves many agents; each names its session with the `X-Agent-Session`
 header and gets its own state and receipt file (requests that name none share one session,
 so their calls count against the same limits):

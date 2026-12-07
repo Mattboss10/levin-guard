@@ -27,6 +27,7 @@ import mcp_types as types
 from mcp import Client
 from mcp.server.lowlevel.server import Server
 
+from levin_guard.language import explain
 from levin_guard.policy import Policy, Session
 
 
@@ -80,6 +81,9 @@ def gate_server(
         decision = gate.session_for(agent_session(ctx)).call(params.name, args)
         if not decision.allowed:
             text = f"denied by policy: {decision.reason}"
+            hint = explain(policy, params.name, args)
+            if hint:
+                text += f". {hint}"
             return types.CallToolResult(content=[types.TextContent(type="text", text=text)], is_error=True)
         result = await upstream.call_tool(params.name, args)
         return types.CallToolResult(
