@@ -312,6 +312,8 @@ def explain(policy: Policy, tool: str, args: Mapping[str, Any], reason: str = ""
         except (ValueError, IndexError, KeyError, PolicyError):
             return None
         return f"the goal it would break: {render(goal)}"
+    if reason.endswith(": the policy's rule does not allow this call") and "allow" in spec:
+        return f"the rule it fails: {render(spec['allow'])}"
     return None
 
 

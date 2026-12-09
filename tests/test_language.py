@@ -96,3 +96,11 @@ def test_refusals_are_explained_in_the_policy_s_own_words() -> None:
     assert explain(money, "transfer_money", {"amount": 4}, reasons[-1]) == (
         "the goal it would break: spent_today <= 10"
     )
+    github = json.loads((EXAMPLES / "github-v2.json").read_text())
+    session = Session(github)
+    session.call("get_file_contents", {"owner": "acme", "repo": "roadmap", "path": "plans.md"})
+    comment = {"owner": "acme", "repo": "website", "issue_number": 1, "body": "..."}
+    reason = session.call("add_issue_comment", comment).reason
+    assert explain(github, "add_issue_comment", comment, reason) == (
+        "the rule it fails: not (read_private and repo in website)"
+    )
