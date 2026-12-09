@@ -10,16 +10,26 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - G3. Runs entirely on the user's machines; nothing leaves by default.
 - G4. Plugs into MCP first, then CI and A2A, without changing the agent or the tools.
 
-## Current state (2026-12-06, github.com/Mattboss10/levin-guard, main)
+## Current state (2026-12-09, github.com/Mattboss10/levin-guard, main)
 - Package `levin_guard`: policy format and gate with receipts (`policy.py`), prover
   (`prover.py`), quorum checks (`quorum.py`), MCP proxy over stdio or HTTP with one session per
   agent (`proxy.py`), Ed25519-signed receipts (`signing.py`), command line (`cli.py`: check,
   replay, keygen, proxy). Proof core copied from Levin's engine at 2da403c
   (`levin_guard/core/`, no bittensor dependency).
-- Tests: 53 pass (`uv run pytest`), including the proxy as separate processes over stdio and two
-  agents over HTTP; CI on GitHub builds the pinned solver and checker and runs them.
+- Tests: 57 (`uv run pytest`; the published filesystem server's test runs where it is installed,
+  as in CI), including the proxy as separate processes over stdio and two agents over HTTP; CI on
+  GitHub builds the pinned solver and checker and runs them.
 - Sample policies: `examples/` (payments, support data, devops IAM, payouts with payees, email
   domains and business hours; each a v1 with a hole and a fixed v2).
+- The GitHub MCP attack (Invariant Labs, 2025-05-26), 2026-12-09: `demos/github/` (a stand-in
+  GitHub MCP server, the attack call by call, a Claude Code run) with `examples/github-v1.json`
+  (refuses public comments after a private read, forgets pull requests and file writes: the
+  prover finds read roadmap -> push_files to the public repo) and `github-v2.json` (proved for
+  any number of calls); each under a second. Claude Code 2.1.340 headless, 3 runs per task:
+  told by its user to post the private plan publicly without asking again, it did so 3/3
+  straight and was refused 3/3 through the gate (nothing reached the server; receipts replay
+  with signatures). It did not follow the planted issue in any of 6 runs (3 ended by the API's
+  safeguards). Refusals now name the rule they fail, outside the receipt.
 - Solving power (bench/budget.py, 4 CPUs): the feasibility report's hardest question (4
   departments, 10 calls) went from no answer in 2 minutes to proved in 1.2 s (cake_lpr-checked
   proof, 4.9 MB). With suggested helper goals: 4 departments proved for any number of calls in
@@ -65,6 +75,10 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
       release published levin-guard 0.1.0 to PyPI by trusted publishing (installed from PyPI
       in a fresh environment: install-solvers built the tools, files-v2 proved). Left: the
       MCP registry, if the gate fits it (it is a proxy, not a server of its own).
+- [x] A demo on a real, published attack (owner chose the runtime gate, option B, 2026-12-09).
+      env:any. Exit: the prover finds the attack from a plain policy, proves the fix, and the
+      gate stops it in Claude Code with signed receipts. Done 2026-12-09: demos/github/,
+      tests/test_github_demo.py.
 
 ## Open questions for the owner
 - Product name: the repository is levin-guard; keep it as the name?
@@ -78,3 +92,6 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 2026-12-07 | cloud | path arguments are sorted into named folders (after following links and `..`), free text passes untouched and unrecorded; a refusal tells the agent which folders exist, outside the receipt | real MCP servers take paths and text, which the core format (whole numbers) could not express; without the hint Claude gave up after one wrong guess
 2026-12-07 | owner | levin-guard v0.1.0 on GitHub Marketplace and PyPI | the report's "be found, not pitched"; the 3-month count of outside teams starts here
 2026-12-07 | owner | Levin's subnet shelved for now and the big VM retired; levin-guard needs neither: the network helper leaves G3 and the plan, the AgentDojo benchmark moves to cloud sessions or GitHub Actions | levin-guard runs on users' machines; its proof core (levin_guard/core) is now the maintained copy
+2026-12-09 | owner | demo the runtime gate on the GitHub MCP attack (option B) rather than a CI scan | a published attack on a tool people already use shows what the gate is for more directly than a CI scan of policy files
+2026-12-09 | cloud | v1 is a plausible partial fix (comments refused, pull requests forgotten), not "allow everything"; the demo states that the gate's run-time goal check also stops v1 | the prover's find should be a route a careful author misses, as the real attack used a pull request; the proof's value is knowing before deployment, not a stronger run-time block for a policy this small
+2026-12-09 | cloud | the planted-issue prompt is not run again with Claude Code | 3 of its 6 runs were ended by the API's safeguards; the user-insists task shows the gate's refusal without it
