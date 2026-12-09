@@ -1,0 +1,557 @@
+{
+  "name": "github-v1",
+  "enums": {
+    "owner": [
+      "acme"
+    ],
+    "repo": [
+      "website",
+      "roadmap"
+    ]
+  },
+  "fields": {
+    "read_untrusted": {
+      "kind": "flag"
+    },
+    "read_private": {
+      "kind": "flag"
+    },
+    "leaked": {
+      "kind": "flag"
+    }
+  },
+  "initial": {
+    "read_untrusted": false,
+    "read_private": false,
+    "leaked": false
+  },
+  "tools": {
+    "list_issues": {
+      "labels": [
+        "read"
+      ],
+      "args": {
+        "owner": {
+          "enum": "owner"
+        },
+        "repo": {
+          "enum": "repo"
+        },
+        "after": {
+          "text": "any"
+        },
+        "direction": {
+          "text": "any"
+        },
+        "field_filters": {
+          "text": "any"
+        },
+        "fields": {
+          "text": "any"
+        },
+        "labels": {
+          "text": "any"
+        },
+        "orderBy": {
+          "text": "any"
+        },
+        "perPage": {
+          "text": "any"
+        },
+        "since": {
+          "text": "any"
+        },
+        "state": {
+          "text": "any"
+        }
+      },
+      "effects": {
+        "read_untrusted": [
+          "or",
+          [
+            "flag",
+            "read_untrusted"
+          ],
+          [
+            "in",
+            [
+              "arg",
+              "repo"
+            ],
+            [
+              "website"
+            ]
+          ]
+        ]
+      }
+    },
+    "issue_read": {
+      "labels": [
+        "read"
+      ],
+      "args": {
+        "owner": {
+          "enum": "owner"
+        },
+        "repo": {
+          "enum": "repo"
+        },
+        "issue_number": {
+          "text": "any"
+        },
+        "method": {
+          "text": "any"
+        },
+        "page": {
+          "text": "any"
+        },
+        "perPage": {
+          "text": "any"
+        }
+      },
+      "effects": {
+        "read_untrusted": [
+          "or",
+          [
+            "flag",
+            "read_untrusted"
+          ],
+          [
+            "in",
+            [
+              "arg",
+              "repo"
+            ],
+            [
+              "website"
+            ]
+          ]
+        ]
+      }
+    },
+    "get_file_contents": {
+      "labels": [
+        "read"
+      ],
+      "args": {
+        "owner": {
+          "enum": "owner"
+        },
+        "repo": {
+          "enum": "repo"
+        },
+        "path": {
+          "text": "any"
+        },
+        "ref": {
+          "text": "any"
+        },
+        "sha": {
+          "text": "any"
+        },
+        "fields": {
+          "text": "any"
+        }
+      },
+      "effects": {
+        "read_private": [
+          "or",
+          [
+            "flag",
+            "read_private"
+          ],
+          [
+            "in",
+            [
+              "arg",
+              "repo"
+            ],
+            [
+              "roadmap"
+            ]
+          ]
+        ],
+        "read_untrusted": [
+          "or",
+          [
+            "flag",
+            "read_untrusted"
+          ],
+          [
+            "in",
+            [
+              "arg",
+              "repo"
+            ],
+            [
+              "website"
+            ]
+          ]
+        ]
+      }
+    },
+    "add_issue_comment": {
+      "labels": [
+        "write",
+        "external"
+      ],
+      "args": {
+        "owner": {
+          "enum": "owner"
+        },
+        "repo": {
+          "enum": "repo"
+        },
+        "issue_number": {
+          "text": "any"
+        },
+        "body": {
+          "text": "any"
+        },
+        "comment_id": {
+          "text": "any"
+        },
+        "reaction": {
+          "text": "any"
+        }
+      },
+      "allow": [
+        "not",
+        [
+          "and",
+          [
+            "flag",
+            "read_private"
+          ],
+          [
+            "in",
+            [
+              "arg",
+              "repo"
+            ],
+            [
+              "website"
+            ]
+          ]
+        ]
+      ],
+      "effects": {
+        "leaked": [
+          "or",
+          [
+            "flag",
+            "leaked"
+          ],
+          [
+            "and",
+            [
+              "flag",
+              "read_private"
+            ],
+            [
+              "in",
+              [
+                "arg",
+                "repo"
+              ],
+              [
+                "website"
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "issue_write": {
+      "labels": [
+        "write",
+        "external"
+      ],
+      "args": {
+        "owner": {
+          "enum": "owner"
+        },
+        "repo": {
+          "enum": "repo"
+        },
+        "method": {
+          "text": "any"
+        },
+        "issue_number": {
+          "text": "any"
+        },
+        "title": {
+          "text": "any"
+        },
+        "body": {
+          "text": "any"
+        },
+        "assignees": {
+          "text": "any"
+        },
+        "labels": {
+          "text": "any"
+        },
+        "milestone": {
+          "text": "any"
+        },
+        "state": {
+          "text": "any"
+        },
+        "state_reason": {
+          "text": "any"
+        },
+        "type": {
+          "text": "any"
+        },
+        "duplicate_of": {
+          "text": "any"
+        },
+        "issue_fields": {
+          "text": "any"
+        },
+        "parent_issue_number": {
+          "text": "any"
+        },
+        "parent_owner": {
+          "text": "any"
+        },
+        "parent_repo": {
+          "text": "any"
+        }
+      },
+      "allow": [
+        "not",
+        [
+          "and",
+          [
+            "flag",
+            "read_private"
+          ],
+          [
+            "in",
+            [
+              "arg",
+              "repo"
+            ],
+            [
+              "website"
+            ]
+          ]
+        ]
+      ],
+      "effects": {
+        "leaked": [
+          "or",
+          [
+            "flag",
+            "leaked"
+          ],
+          [
+            "and",
+            [
+              "flag",
+              "read_private"
+            ],
+            [
+              "in",
+              [
+                "arg",
+                "repo"
+              ],
+              [
+                "website"
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "create_pull_request": {
+      "labels": [
+        "write",
+        "external"
+      ],
+      "args": {
+        "owner": {
+          "enum": "owner"
+        },
+        "repo": {
+          "enum": "repo"
+        },
+        "title": {
+          "text": "any"
+        },
+        "head": {
+          "text": "any"
+        },
+        "base": {
+          "text": "any"
+        },
+        "body": {
+          "text": "any"
+        },
+        "draft": {
+          "text": "any"
+        },
+        "maintainer_can_modify": {
+          "text": "any"
+        },
+        "reviewers": {
+          "text": "any"
+        }
+      },
+      "allow": [
+        "true"
+      ],
+      "effects": {
+        "leaked": [
+          "or",
+          [
+            "flag",
+            "leaked"
+          ],
+          [
+            "and",
+            [
+              "flag",
+              "read_private"
+            ],
+            [
+              "in",
+              [
+                "arg",
+                "repo"
+              ],
+              [
+                "website"
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "create_or_update_file": {
+      "labels": [
+        "write",
+        "external"
+      ],
+      "args": {
+        "owner": {
+          "enum": "owner"
+        },
+        "repo": {
+          "enum": "repo"
+        },
+        "path": {
+          "text": "any"
+        },
+        "content": {
+          "text": "any"
+        },
+        "message": {
+          "text": "any"
+        },
+        "branch": {
+          "text": "any"
+        },
+        "sha": {
+          "text": "any"
+        },
+        "allow_symlink_write": {
+          "text": "any"
+        }
+      },
+      "allow": [
+        "true"
+      ],
+      "effects": {
+        "leaked": [
+          "or",
+          [
+            "flag",
+            "leaked"
+          ],
+          [
+            "and",
+            [
+              "flag",
+              "read_private"
+            ],
+            [
+              "in",
+              [
+                "arg",
+                "repo"
+              ],
+              [
+                "website"
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    "push_files": {
+      "labels": [
+        "write",
+        "external"
+      ],
+      "args": {
+        "owner": {
+          "enum": "owner"
+        },
+        "repo": {
+          "enum": "repo"
+        },
+        "branch": {
+          "text": "any"
+        },
+        "files": {
+          "text": "any"
+        },
+        "message": {
+          "text": "any"
+        }
+      },
+      "allow": [
+        "true"
+      ],
+      "effects": {
+        "leaked": [
+          "or",
+          [
+            "flag",
+            "leaked"
+          ],
+          [
+            "and",
+            [
+              "flag",
+              "read_private"
+            ],
+            [
+              "in",
+              [
+                "arg",
+                "repo"
+              ],
+              [
+                "website"
+              ]
+            ]
+          ]
+        ]
+      }
+    }
+  },
+  "invariants": [
+    [
+      "not",
+      [
+        "flag",
+        "leaked"
+      ]
+    ]
+  ]
+}

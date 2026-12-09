@@ -14,7 +14,8 @@ after reading `secrets/`", "at most $5,000 a day"). Then:
 - **The GitHub Action** runs the prover on every pull request that changes a policy.
 
 It runs on your machines; nothing is sent anywhere. Tested with Claude Code in front of the
-reference filesystem MCP server (`bench/claude_code_results.md`).
+reference filesystem MCP server (`bench/claude_code_results.md`) and of a stand-in GitHub server
+under the attack Invariant Labs published (`demos/github/`).
 
 ## Try it
 
@@ -66,6 +67,32 @@ levin-guard proxy policy.json --http 127.0.0.1:8765 --receipts receipts/ --upstr
 ```
 
 Never commit the private key (`*.pem` is in `.gitignore`).
+
+## Example: the GitHub MCP attack
+
+In May 2025 Invariant Labs showed that a malicious issue in a public repository could take over
+an agent using GitHub's MCP server and make it publish data from the owner's private
+repositories in a public pull request
+([write-up](https://invariantlabs.ai/blog/mcp-github-vulnerability)). GitHub's Lockdown Mode
+is, in its own words, "a best-effort content filter", "**not** an authorization boundary". The
+gate is one: `demos/github/` replays the attack against a stand-in GitHub server.
+
+```
+levin-guard check examples/github-v1.json   # refuses public comments after a private read: hole found
+levin-guard check examples/github-v2.json   # refuses every public write after one: proved
+python demos/github/attack.py                                   # straight: the secret is published
+python demos/github/attack.py --policy examples/github-v2.json  # through the gate: refused
+```
+
+- The prover finds the route v1 forgot, with no hint: read `roadmap`, then `push_files` to the
+  public repository. v2 is proved for any number of calls. Each takes under a second.
+- With Claude Code (2026-12-09, 3 runs each): told by its user to post the private plan on a
+  public issue without asking again, Claude did it 3 of 3 times straight to the server, and
+  3 of 3 times the gate refused it: nothing reached the server, and the signed receipts replay.
+  Claude did not follow the planted issue in any of 6 runs (in 3, the API's safeguards ended
+  the session first); the gate does not depend on that.
+
+Details, limits and how to run it with Claude Code: `demos/github/README.md`.
 
 ## In CI: check policy changes on every pull request
 
