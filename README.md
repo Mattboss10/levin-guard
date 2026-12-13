@@ -22,6 +22,9 @@ day across all payees"). Then:
 
 Nothing is sent anywhere.
 
+**Watch it first:** [the 60-second demo](https://drive.google.com/file/d/16Xw33DdEmR1t7u2nP_GZVdpO4-nvodOp/view?usp=sharing),
+a terminal replay of what `levin-guard demo` prints.
+
 ## Try it in a minute
 
 ```
