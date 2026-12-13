@@ -9,6 +9,8 @@ levin-guard replay POLICY.json RECEIPTS.jsonl
 levin-guard install-solvers
     Build the pinned solver (CaDiCaL) and proof checker (cake_lpr) that `check` uses, into
     ~/.levin-guard-tools (or $LEVIN_TOOLS_DIR). Needs git, make, gcc and g++.
+levin-guard examples [NAME]
+    List the sample policies, or print one (levin-guard examples files-v2 > policy.json).
 levin-guard demo [--pace 1] [--keep DIR]
     The GitHub MCP attack, found, stopped and receipted, in about a minute, on this machine.
 levin-guard proxy POLICY.json [--receipts FILE] -- COMMAND [ARGS...]
@@ -91,6 +93,33 @@ def _install(args: argparse.Namespace) -> int:
     return subprocess.run(["bash", str(script), "cadical", "cake_lpr"], env=env, check=False).returncode
 
 
+def _examples_dir() -> Path:
+    here = Path(__file__).resolve().parent
+    for candidate in (here.parent / "examples", here / "_examples"):  # a checkout, or an installed copy
+        if candidate.is_dir():
+            return candidate
+    raise FileNotFoundError("the sample policies are missing from this installation")
+
+
+def _examples(args: argparse.Namespace) -> int:
+    folder = _examples_dir()
+    if args.name is None:
+        for path in sorted(folder.glob("*.json")):
+            print(path.stem)
+        print("\nNAME-v1 has a hole and NAME-v2 is the fix. To start from one:")
+        print("  levin-guard examples files-v2 > policy.json")
+        return 0
+    path = folder / f"{args.name.removesuffix('.json')}.json"
+    if not path.is_file():
+        print(
+            f"levin-guard: no sample policy named {args.name}; `levin-guard examples` lists them",
+            file=sys.stderr,
+        )
+        return 2
+    sys.stdout.write(path.read_text())
+    return 0
+
+
 def _demo(args: argparse.Namespace) -> int:
     from levin_guard.demo import run
 
@@ -146,6 +175,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     k.set_defaults(run=_keygen)
     i = sub.add_parser("install-solvers", help="build the pinned solver and proof checker for check")
     i.set_defaults(run=_install)
+    e = sub.add_parser("examples", help="list the sample policies, or print one to start from")
+    e.add_argument("name", nargs="?", help="a sample policy, for example files-v2")
+    e.set_defaults(run=_examples)
     d = sub.add_parser(
         "demo", help="run the GitHub MCP attack demo: find the hole, stop it, replay the receipts"
     )

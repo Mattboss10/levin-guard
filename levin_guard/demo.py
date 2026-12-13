@@ -40,7 +40,7 @@ def _find(checkout: str, installed: str) -> Path:
     """A bundled file: in a checkout it is where the repository keeps it; in an installed
     package a copy sits inside it (pyproject's force-include)."""
     here = Path(__file__).resolve().parent
-    for candidate in (here.parent / checkout, here / "_demo" / installed):
+    for candidate in (here.parent / checkout, here / installed):
         if candidate.is_file():
             return candidate
     raise FileNotFoundError(f"the demo's {installed} is missing from this installation")
@@ -174,9 +174,9 @@ def _run(pace: float, work: Path, kept: bool) -> int:
     say = voice.say
     work.mkdir(parents=True, exist_ok=True)
     v1, v2 = work / "github-v1.json", work / "github-v2.json"
-    shutil.copy(_find("examples/github-v1.json", "github-v1.json"), v1)
-    shutil.copy(_find("examples/github-v2.json", "github-v2.json"), v2)
-    server = _find("demos/github/server.py", "github_server.py")
+    shutil.copy(_find("examples/github-v1.json", "_examples/github-v1.json"), v1)
+    shutil.copy(_find("examples/github-v2.json", "_examples/github-v2.json"), v2)
+    server = _find("demos/github/server.py", "_demo/github_server.py")
     stand_in = _load_server(server)
     public = generate(work / "company.pem")
     problems: list[str] = []
