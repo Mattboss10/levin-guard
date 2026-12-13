@@ -9,6 +9,8 @@ levin-guard replay POLICY.json RECEIPTS.jsonl
 levin-guard install-solvers
     Build the pinned solver (CaDiCaL) and proof checker (cake_lpr) that `check` uses, into
     ~/.levin-guard-tools (or $LEVIN_TOOLS_DIR). Needs git, make, gcc and g++.
+levin-guard demo [--pace 1] [--keep DIR]
+    The GitHub MCP attack, found, stopped and receipted, in about a minute, on this machine.
 levin-guard proxy POLICY.json [--receipts FILE] -- COMMAND [ARGS...]
     Serve an MCP server on stdin/stdout that forwards to the MCP server started by
     COMMAND, through the gate.
@@ -89,6 +91,12 @@ def _install(args: argparse.Namespace) -> int:
     return subprocess.run(["bash", str(script), "cadical", "cake_lpr"], env=env, check=False).returncode
 
 
+def _demo(args: argparse.Namespace) -> int:
+    from levin_guard.demo import run
+
+    return run(args.pace, args.keep)
+
+
 def _proxy(args: argparse.Namespace) -> int:
     import anyio
 
@@ -138,6 +146,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     k.set_defaults(run=_keygen)
     i = sub.add_parser("install-solvers", help="build the pinned solver and proof checker for check")
     i.set_defaults(run=_install)
+    d = sub.add_parser(
+        "demo", help="run the GitHub MCP attack demo: find the hole, stop it, replay the receipts"
+    )
+    d.add_argument(
+        "--pace", type=float, default=0.0, help="stretch the pauses by this factor (1 is about a minute)"
+    )
+    d.add_argument("--keep", type=Path, help="keep the policies, key and receipts in this folder")
+    d.set_defaults(run=_demo)
     p = sub.add_parser("proxy", help="serve the gate in front of an MCP server")
     p.add_argument("policy", type=Path)
     p.add_argument("--receipts", type=Path, help="folder for receipts, one file per agent session")

@@ -37,6 +37,10 @@ packages = ["levin_guard"]
 # `levin-guard install-solvers` from an installed package: the script and its pins.
 "tools/install_solvers.sh" = "levin_guard/_tools/tools/install_solvers.sh"
 "tools/versions.lock" = "levin_guard/_tools/tools/versions.lock"
+# `levin-guard demo` from an installed package: the stand-in GitHub server and the two policies.
+"demos/github/server.py" = "levin_guard/_demo/github_server.py"
+"examples/github-v1.json" = "levin_guard/_demo/github-v1.json"
+"examples/github-v2.json" = "levin_guard/_demo/github-v2.json"
 
 [tool.hatch.build.targets.sdist]
 include = ["levin_guard", "tools", "examples", "tests", "README.md", "LICENSE", "action.yml"]
