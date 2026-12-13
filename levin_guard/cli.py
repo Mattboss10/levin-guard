@@ -1,6 +1,6 @@
 """levin-guard: check a policy, replay receipts, or put the gate in front of an MCP server.
 
-levin-guard check POLICY.json [--steps 8] [--proofs DIR]
+levin-guard check POLICY.json [--steps 8] [--proofs DIR] [-v]
     Could any sequence of calls the rules allow break a goal? Exit 0: proved for any
     number of calls (or up to --steps); 1: a hole, with the calls that break the goal;
     2: no answer or a broken policy. Every answer is checked before it is printed.
@@ -34,22 +34,13 @@ def load_policy(path: Path) -> dict[str, Any]:
 
 def _check(args: argparse.Namespace) -> int:
     from levin_guard.prover import analyse, encode
+    from levin_guard.report import describe
 
     policy = load_policy(args.policy)
     report = analyse(policy, args.steps)
     verdict = report["verdict"]
-    print(f"{policy['name']}: {verdict}")
-    for check in report.get("checks", []) + ([report["induction"]] if "induction" in report else []):
-        what = "proof checked by cake_lpr" if check.outcome == "unsat" else "model checked"
-        print(
-            f"  {check.outcome:6} {what if check.checked else 'NOT CHECKED: ' + check.reason}"
-            f"  ({check.variables} variables, {check.solve_seconds + check.check_seconds:.2f} s)"
-        )
-    if "counterexample" in report:
-        print("  calls that break a goal:")
-        for tool, call_args in report["readable"]:
-            print(f"    {tool} {json.dumps(call_args)}")
-        print(f"  replayed through the gate: {report['replay']}")
+    for line in describe(report, args.verbose):
+        print(line)
     if args.proofs is not None and verdict.startswith("proved"):
         args.proofs.mkdir(parents=True, exist_ok=True)
         from levin_guard.core.dimacs import serialize_cnf
@@ -135,6 +126,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     c.add_argument("policy", type=Path)
     c.add_argument("--steps", type=int, default=8, help="longest sequence checked before induction")
     c.add_argument("--proofs", type=Path, help="write the checked formulas here")
+    c.add_argument("-v", "--verbose", action="store_true", help="show every proof and its solver time")
     c.set_defaults(run=_check)
     r = sub.add_parser("replay", help="recheck every decision in a receipt file or folder")
     r.add_argument("policy", type=Path)

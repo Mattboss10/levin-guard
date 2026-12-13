@@ -45,6 +45,7 @@ def check_file(path: Path, steps: int) -> dict[str, Any]:
         entry["status"] = "hole"
         entry["calls"] = report["readable"]
         entry["broken_after"] = report["replay"]["broken_after_call"]
+        entry["goals"] = report["replay"].get("broken_goals") or []
     else:
         entry["status"] = "error"
         entry["detail"] = verdict
@@ -55,13 +56,20 @@ def _calls_text(calls: list[tuple[str, dict[str, int]]]) -> str:
     return " -> ".join(f"{tool}({', '.join(f'{k}={v}' for k, v in args.items())})" for tool, args in calls)
 
 
+def _goal_text(r: dict[str, Any]) -> str:
+    goals = r.get("goals") or []
+    return "the goal `" + "`, `".join(goals) + "`" if goals else "a goal"
+
+
 def markdown(results: list[dict[str, Any]]) -> str:
     lines = ["## levin-guard policy check", "", "| policy | result |", "|---|---|"]
     for r in results:
         if r["status"] == "proved":
             result = f"proved: {r['verdict']} ({r['checks']} checks, every proof checked by cake_lpr)"
         elif r["status"] == "hole":
-            result = f"**hole**: `{_calls_text(r['calls'])}` breaks a goal after call {r['broken_after']}"
+            result = (
+                f"**hole**: `{_calls_text(r['calls'])}` breaks {_goal_text(r)} after call {r['broken_after']}"
+            )
         else:
             result = f"**error**: {r['detail']}"
         lines.append(f"| `{r['path']}` | {result} |")
@@ -79,7 +87,9 @@ def annotations(results: list[dict[str, Any]]) -> list[str]:
     out = []
     for r in results:
         if r["status"] == "hole":
-            msg = f"A sequence of allowed calls breaks a goal: {_calls_text(r['calls'])}"
+            goals = r.get("goals") or []
+            broken = f" ({', '.join(goals)})" if goals else ""
+            msg = f"A sequence of allowed calls breaks a goal{broken}: {_calls_text(r['calls'])}"
             out.append(f"::error file={r['path']},title=levin-guard: hole in {r.get('name', '')}::{msg}")
         elif r["status"] == "error":
             out.append(f"::error file={r['path']},title=levin-guard: not checked::{r['detail']}")

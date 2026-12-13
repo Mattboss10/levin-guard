@@ -25,6 +25,7 @@ def test_a_hole_fails_with_the_calls(capsys: pytest.CaptureFixture[str]) -> None
     out = capsys.readouterr().out
     assert code == 1
     assert "read_customer_db() -> approve_export() -> send_email()" in out
+    assert "breaks the goal `" in out  # the summary names the goal, not just the calls
     assert "::error file=" in out and "support-data-v1.json" in out
 
 

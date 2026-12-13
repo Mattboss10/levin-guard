@@ -34,7 +34,7 @@ from levin_guard.core.sat_model import check_model
 from levin_guard.core.solvers import Status, run_cadical_lrat
 from levin_guard.helpers import suggest
 from levin_guard.order import commuting_pairs
-from levin_guard.policy import Policy, decide, holds, initial_state, validate
+from levin_guard.policy import Policy, decide, eval_cond, holds, initial_state, validate
 
 Start = Literal["initial", "invariant"]
 
@@ -248,8 +248,11 @@ def certify(cnf: CNF, seconds: float = 300) -> Certified:
 def replay_counterexample(policy: Policy, calls: Sequence[tuple[str, Mapping[str, int]]]) -> dict[str, Any]:
     """Run a counterexample through the gate twice: rules only (every call must be allowed
     and an invariant must break), then the full gate (which must stop it)."""
+    from levin_guard.language import render
+
     state = initial_state(policy)
     broken_at = None
+    broken_goals: list[str] = []
     for index, (tool, args) in enumerate(calls):
         decision = decide(policy, state, tool, dict(args), check_invariants=False)
         if not decision.allowed:
@@ -257,6 +260,7 @@ def replay_counterexample(policy: Policy, calls: Sequence[tuple[str, Mapping[str
         state = decision.after
         if broken_at is None and not holds(policy, state):
             broken_at = index + 1
+            broken_goals = [render(c) for c in policy.get("invariants", []) if not eval_cond(c, state, {})]
     if broken_at is None:
         return {"confirmed": False, "why": "no invariant breaks"}
     state = initial_state(policy)
@@ -267,14 +271,19 @@ def replay_counterexample(policy: Policy, calls: Sequence[tuple[str, Mapping[str
             blocked_at = index + 1
             break
         state = decision.after
-    return {"confirmed": True, "broken_after_call": broken_at, "gate_blocks_call": blocked_at}
+    return {
+        "confirmed": True,
+        "broken_after_call": broken_at,
+        "gate_blocks_call": blocked_at,
+        "broken_goals": broken_goals,
+    }
 
 
 def analyse(policy: Policy, steps: int) -> dict[str, Any]:
     """The prover's report on one policy: a bounded check from the initial state and, if
     that finds nothing, a check by induction for sequences of any length. Richer policies
     (language.py) are checked in their core form; counterexamples are shown as written."""
-    from levin_guard.language import is_extended, normalize, surface_calls
+    from levin_guard.language import is_extended, normalize, render, surface_calls
 
     source = policy
     if is_extended(policy):
@@ -282,7 +291,12 @@ def analyse(policy: Policy, steps: int) -> dict[str, Any]:
     validate(policy)
     if not holds(policy, initial_state(policy)):
         return {"policy": policy["name"], "verdict": "the initial state breaks an invariant"}
-    report: dict[str, Any] = {"policy": policy["name"], "steps": steps, "checks": []}
+    report: dict[str, Any] = {
+        "policy": policy["name"],
+        "steps": steps,
+        "goals": [render(c) for c in policy.get("invariants", [])],
+        "checks": [],
+    }
     # Shortest first: each length is its own checked question, so a counterexample found
     # at length k comes with checked proofs that nothing shorter exists.
     for k in range(1, steps + 1):
