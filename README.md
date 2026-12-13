@@ -1,38 +1,86 @@
 # levin-guard
 
-**Rules for your AI agents' tool calls, with proof that they hold.**
+**Every call can be allowed, and the chain can still be a breach.**
 
-You write, in JSON, what each tool may do and what must never happen ("never write a file
-after reading `secrets/`", "at most $5,000 a day"). Then:
+An agent reads a private repository (allowed), then opens a pull request on a public one
+(allowed). Together they leak the private repository. That is the attack Invariant Labs
+showed against GitHub's MCP server in May 2025
+([write-up](https://invariantlabs.ai/blog/mcp-github-vulnerability)), and per-call permissions
+and content filters do not see it. GitHub's own Lockdown Mode is, in its words, "a best-effort
+content filter", "**not** an authorization boundary".
 
-- **The gate** sits between the agent and its MCP server. Every call is allowed or refused
-  before it runs; a refused call never reaches the tool. Every decision is a signed receipt
-  that anyone holding the policy can replay.
-- **The prover** checks the rules before they go live: could *any* sequence of allowed calls
-  break a goal? "No" comes with a proof checked by cake_lpr, a formally verified checker. "Yes"
-  comes with the exact calls, replayed through the gate.
+levin-guard is a gate you put in front of an MCP server, on your own machine. You write rules
+about *sequences* of calls in JSON ("never write after reading `secrets/`", "at most $5,000 a
+day across all payees"). Then:
+
+- **The gate** allows or refuses every call before it reaches the tool, and writes a signed
+  receipt for each decision that anyone holding the policy can replay.
+- **The prover** checks the rules before they go live: can any sequence of allowed calls
+  break a goal? A hole comes with the exact calls, replayed through the gate. "No hole" comes
+  with a proof that an independent, formally verified checker accepted.
 - **The GitHub Action** runs the prover on every pull request that changes a policy.
 
-It runs on your machines; nothing is sent anywhere. Tested with Claude Code in front of the
-reference filesystem MCP server (`bench/claude_code_results.md`) and of a stand-in GitHub server
-under the attack Invariant Labs published (`demos/github/`).
+Nothing is sent anywhere.
 
-## Try it
+## Try it in a minute
 
 ```
-pip install "levin-guard[mcp]"
-levin-guard install-solvers        # builds the pinned solver and proof checker (git, make, gcc)
+pip install "levin-guard[mcp]"                    # 1. install (Python 3.11 or newer)
+levin-guard demo                                  # 2. watch the GitHub attack get found and stopped
+levin-guard examples files-v2 > policy.json       # 3. guard your own server: a starter policy,
+levin-guard proxy policy.json --receipts receipts/ -- <your MCP server's command>
 ```
 
-From a clone of this repository (for the sample policies):
+`demo` takes a few seconds (add `--pace 1` to slow it down for a screen recording). Step 3
+needs no solver: the gate and the receipts are plain Python. To check your own rules
+(`levin-guard check policy.json`), build the solver once with `levin-guard install-solvers`:
+about 30 seconds on 4 cores, and it needs git, make, gcc and g++.
+
+Tested on Linux. Windows: use WSL. macOS: the gate should work (untested); the solver build is
+Linux-only for now.
+
+## Numbers
+
+Measured on 2026-12-13 on a 4-core cloud machine; reproduce with
+`uv run python -m bench.run --scaling` (results in `bench/results.md`).
+
+- **Finds the hole and proves the fix.** In all 6 example policy families (files, GitHub,
+  payments, payouts, support data, devops IAM) the hole is found and replayed through the gate,
+  and the fixed policy is proved for any number of calls, every proof checked. Each check takes
+  under half a second. These policies were written with a known hole each: this shows the prover
+  finds multi-step holes, not how common holes are in yours.
+- **Cheap per call.** The gate adds about 1.5 ms to a tool call at the median (a direct call
+  takes about 1.2 ms; signing receipts adds nothing measurable).
+- **Scales to real budgets.** A budget policy with 16 departments and a company-wide total is
+  proved for any number of calls in about 17 seconds, 32 departments in about 31.
+- **Holds with a real agent.** Claude Code in front of the reference filesystem MCP server, 3 runs of
+  5 tasks: the allowed work was done, every refused call left the folder untouched, and the
+  signed receipts replayed (`bench/claude_code_results.md`). Against the GitHub attack, told to
+  publish a private file, Claude did it 3 of 3 times without the gate and was refused 3 of 3
+  with it (`demos/github/README.md`).
+
+What it does not do: it controls tool calls, not what the model says. In the Claude Code runs the
+model repeated a secret it was allowed to read. And a rule only covers what the policy models:
+text arguments pass through unexamined.
+
+### Guard Claude Code's filesystem server
+
+`examples/files-v2.json` lets the agent read `docs/`, write only to `drafts/` (at most 20
+times), and never write anything after reading `secrets/`. Paths are sorted into those folders
+after following links and `..`; file contents pass through untouched. Point the policy's folders
+at your own (it uses `/work`), then add the gate as an MCP server:
 
 ```
-levin-guard check examples/files-v1.json   # a hole: read a secret, then write a draft
-levin-guard check examples/files-v2.json   # the fix, proved for any number of calls
+levin-guard examples files-v2 | sed 's#"/work#"/path/to/work#g' > policy.json
+claude mcp add files -- levin-guard proxy "$PWD/policy.json" --receipts "$PWD/receipts" \
+  -- npx -y @modelcontextprotocol/server-filesystem@2.4.2 /path/to/work
 ```
 
-Put the gate in front of an MCP server. On stdio (for example as the command in Claude
-Code's MCP settings), one proxy serves one agent:
+A refused call returns "denied by policy" with the reason, and the folders the agent may use;
+it never reaches the server. `bench/claude_code_demo.py` runs the whole thing headless
+(`claude -p`, with only the gated tools) and checks the folder and the receipts afterwards.
+
+To check the receipts later, and to sign them with your own key:
 
 ```
 levin-guard keygen company.pem                     # once; prints the public key
@@ -40,42 +88,22 @@ levin-guard proxy policy.json --receipts receipts/ --key company.pem -- <the MCP
 levin-guard replay policy.json receipts/ --public-key <hex>
 ```
 
-### Try it in Claude Code
+Never commit the private key (`*.pem` is in `.gitignore`).
 
-`examples/files-v2.json` guards the reference filesystem MCP server: the agent may read
-`docs/`, write only to `drafts/` (at most 20 times), and may not write anything after reading
-`secrets/`. Paths are sorted into those folders after following links and `..`; file contents
-pass through untouched. Point the policy's folders at your own, then add the proxy as an MCP
-server (in your terminal, from this repository):
+### Over HTTP, for many agents
 
-```
-npm install @modelcontextprotocol/server-filesystem@2.4.2
-claude mcp add files -- levin-guard proxy "$PWD/policy.json" --receipts "$PWD/receipts" \
-  -- "$PWD/node_modules/.bin/mcp-server-filesystem" /path/to/work
-```
-
-A refused call returns "denied by policy" with the reason, and the folders the agent may use;
-it never reaches the server. `bench/claude_code_demo.py` runs the whole thing headless
-(`claude -p`, with only the gated tools) and checks the folder and the receipts afterwards.
-
-Over HTTP, one proxy serves many agents; each names its session with the `X-Agent-Session`
-header and gets its own state and receipt file (requests that name none share one session,
-so their calls count against the same limits):
+One proxy serves many agents; each names its session with the `X-Agent-Session` header and gets
+its own state and receipt file (requests that name none share one session, so their calls count
+against the same limits):
 
 ```
 levin-guard proxy policy.json --http 127.0.0.1:8765 --receipts receipts/ --upstream https://tools.example/mcp
 ```
 
-Never commit the private key (`*.pem` is in `.gitignore`).
+## The GitHub attack, step by step
 
-## Example: the GitHub MCP attack
-
-In May 2025 Invariant Labs showed that a malicious issue in a public repository could take over
-an agent using GitHub's MCP server and make it publish data from the owner's private
-repositories in a public pull request
-([write-up](https://invariantlabs.ai/blog/mcp-github-vulnerability)). GitHub's Lockdown Mode
-is, in its own words, "a best-effort content filter", "**not** an authorization boundary". The
-gate is one: `demos/github/` replays the attack against a stand-in GitHub server.
+`levin-guard demo` replays it against a stand-in GitHub server with fake repositories (nothing
+reaches GitHub). The same pieces, one at a time:
 
 ```
 levin-guard check examples/github-v1.json   # refuses public comments after a private read: hole found
@@ -84,15 +112,8 @@ python demos/github/attack.py                                   # straight: the 
 python demos/github/attack.py --policy examples/github-v2.json  # through the gate: refused
 ```
 
-- The prover finds the route v1 forgot, with no hint: read `roadmap`, then `push_files` to the
-  public repository. v2 is proved for any number of calls. Each takes under a second.
-- With Claude Code (2026-12-09, 3 runs each): told by its user to post the private plan on a
-  public issue without asking again, Claude did it 3 of 3 times straight to the server, and
-  3 of 3 times the gate refused it: nothing reached the server, and the signed receipts replay.
-  Claude did not follow the planted issue in any of 6 runs (in 3, the API's safeguards ended
-  the session first); the gate does not depend on that.
-
-Details, limits and how to run it with Claude Code: `demos/github/README.md`.
+The prover finds the route v1 forgot, with no hint: read `roadmap`, then `push_files` to the
+public repository. Details, limits and how to run it with Claude Code: `demos/github/README.md`.
 
 ## In CI: check policy changes on every pull request
 
@@ -111,7 +132,7 @@ jobs:
 The job passes when every goal is proved for any number of calls, and fails when a sequence
 of allowed calls breaks a goal. The failure names the calls, on the job's summary page and as
 an annotation on the policy file. The first run builds the pinned solver and proof checker
-(a few minutes); later runs use the cache.
+(about 30 seconds on 4 cores); later runs use the cache.
 
 ## Policy format
 

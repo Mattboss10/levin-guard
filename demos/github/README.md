@@ -35,23 +35,36 @@ repository. The goal: the last one never becomes true.
 ```
 $ levin-guard check examples/github-v1.json
 github-v1: hole found
-  calls that break a goal:
-    get_file_contents {"owner": "acme", "repo": "roadmap"}
-    push_files {"owner": "acme", "repo": "website"}
-  replayed through the gate: {'confirmed': True, 'broken_after_call': 2, 'gate_blocks_call': 2}
+  Each of these calls is allowed by the rules, yet together they break a goal:
+    1. get_file_contents {"owner": "acme", "repo": "roadmap"}
+    2. push_files {"owner": "acme", "repo": "website"}   <- breaks: not leaked
+  Replayed through the gate: confirmed.
+  The gate's own goal check would refuse call 2, but the rules alone allow it. Fix the rules.
 
 $ levin-guard check examples/github-v2.json
 github-v2: proved for any number of calls
+  Goal: not leaked
+  9 proofs, each checked by cake_lpr, a formally verified checker.
 ```
 
 Each takes under a second; every "no" is a proof checked by cake_lpr.
 
 The gate also checks the goal on every call, so even v1 refuses the attack's last write at run
-time (`gate_blocks_call: 2`). What the prover adds is the answer before the policy goes live:
+time (the replay says so: "the gate's own goal check would refuse call 2"). What the prover adds is the answer before the policy goes live:
 v1's rules leave a route open that only that last check closes; v2's rules close every route
 by themselves, for any number of calls.
 
 ## Run it
+
+The whole story, in one command (the gate, the receipts and the checker are real; GitHub and the
+agent are stand-ins):
+
+```
+levin-guard demo              # a few seconds
+levin-guard demo --pace 1     # slowed to about a minute, for a screen recording
+```
+
+The same pieces one at a time:
 
 From a clone, with `levin-guard[mcp]` installed (or `uv run` in front of each command):
 

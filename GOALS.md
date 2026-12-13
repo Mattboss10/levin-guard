@@ -10,15 +10,29 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - G3. Runs entirely on the user's machines; nothing leaves by default.
 - G4. Plugs into MCP first, then CI and A2A, without changing the agent or the tools.
 
-## Current state (2026-12-09, github.com/Mattboss10/levin-guard, main)
+## Current state (2026-12-13, github.com/Mattboss10/levin-guard, main + branch claude/gtm-sprint)
 - Package `levin_guard`: policy format and gate with receipts (`policy.py`), prover
   (`prover.py`), quorum checks (`quorum.py`), MCP proxy over stdio or HTTP with one session per
   agent (`proxy.py`), Ed25519-signed receipts (`signing.py`), command line (`cli.py`: check,
-  replay, keygen, proxy). Proof core copied from Levin's engine at 2da403c
+  replay, keygen, install-solvers, proxy, demo, examples). Proof core copied from Levin's engine at 2da403c
   (`levin_guard/core/`, no bittensor dependency).
-- Tests: 57 (`uv run pytest`; the published filesystem server's test runs where it is installed,
+- Tests: 64 (`uv run pytest`; the published filesystem server's test runs where it is installed,
   as in CI), including the proxy as separate processes over stdio and two agents over HTTP; CI on
   GitHub builds the pinned solver and checker and runs them.
+- Onboarding sprint (2026-12-13, branch claude/gtm-sprint, not merged or released):
+  `check` prints plain language by default (the calls, the goal they break and at which call;
+  `-v` for the solver lines); `levin-guard demo` runs the GitHub attack story in 3 s (`--pace 1`:
+  56 s, for screen recordings) from an installed wheel, no clone, and skips its prover step with
+  a hint when the solver is missing; `levin-guard examples [NAME]` lists and prints the sample
+  policies (shipped in the wheel); refusals use the policy's words ("path ... is in none of the
+  policy's folders") instead of the core format's "must be within 0..2"; the README leads with the
+  problem, a 3-step quickstart and measured numbers. Measured 2026-12-13 on 4 CPUs
+  (`bench/results.md`, `python -m bench.run --scaling`): 6 of 6 example holes found and 6 of 6
+  fixes proved, each under half a second; the gate adds about 1.5 ms per call (direct call 1.2 ms);
+  16 departments proved in 17 s, 32 in 31 s. `install-solvers` builds in 30 s on 4 cores (the
+  README said "a few minutes"). Claude Code 2.1.346, filesystem server 2.4.2, 3 of 3 runs as
+  before (`bench/claude_code_results.md`). Tests: 64 (`uv run pytest`). Not yet true on PyPI:
+  0.1.0 predates `demo` and `examples`; the README's commands need release 0.1.1.
 - Sample policies: `examples/` (payments, support data, devops IAM, payouts with payees, email
   domains and business hours; each a v1 with a hole and a fixed v2).
 - The GitHub MCP attack (Invariant Labs, 2025-05-26), 2026-12-09: `demos/github/` (a stand-in
@@ -67,6 +81,7 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
       budget family has not needed it. (Sending pieces to Levin's network is dropped for now:
       the subnet is shelved, 2026-12-07.) env:any.
 - [ ] Weeks 6-10: a public attack benchmark (AgentDojo) with every proof and replay published.
+      Paused 2026-12-13 for the onboarding sprint below.
       env:any (cloud sessions or GitHub Actions, in pieces; the big VM is being retired).
 - [ ] Copy the sandbox fix from the subnet repo's PR #21 into levin_guard/core (a sandbox that
       does not start is "unknown", never "invalid proof"). env:any.
@@ -79,6 +94,16 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
       env:any. Exit: the prover finds the attack from a plain policy, proves the fix, and the
       gate stops it in Claude Code with signed receipts. Done 2026-12-09: demos/github/,
       tests/test_github_demo.py.
+
+- [x] Onboarding sprint, 2-3 weeks from 2026-12-13 (owner): engineering limited to less
+      friction, reproducible numbers and a 60-second demo; no new solver backends, policy
+      language primitives or networked parts. env:any. Done on branch claude/gtm-sprint: the
+      demo command, plain-language `check`, `examples`, README top, `bench.run`.
+- [ ] Release 0.1.1 after the branch is merged (the owner creates the release in the GitHub UI;
+      the publish workflow checks the tag against pyproject's version). Until then the README's
+      `demo` and `examples` commands do not exist on PyPI.
+- [ ] Onboarding, next: a macOS route for `check` (the solver build uses Linux-only linker flags),
+      and a recorded demo linked from the README (hosting is the owner's call).
 
 ## Open questions for the owner
 - Product name: the repository is levin-guard; keep it as the name?
@@ -95,3 +120,8 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 2026-12-09 | owner | demo the runtime gate on the GitHub MCP attack (option B) rather than a CI scan | a published attack on a tool people already use shows what the gate is for more directly than a CI scan of policy files
 2026-12-09 | cloud | v1 is a plausible partial fix (comments refused, pull requests forgotten), not "allow everything"; the demo states that the gate's run-time goal check also stops v1 | the prover's find should be a route a careful author misses, as the real attack used a pull request; the proof's value is knowing before deployment, not a stronger run-time block for a policy this small
 2026-12-09 | cloud | the planted-issue prompt is not run again with Claude Code | 3 of its 6 runs were ended by the API's safeguards; the user-insists task shows the gate's refusal without it
+2026-12-13 | owner | engineering scope for the next 2-3 weeks: onboarding friction, reproducible benchmarks, a 60-second demo; no new solver backends, policy-language primitives or networked parts | the code is ahead of outside use; the plan is in the owner's handoff file
+2026-12-13 | cloud | `check` prints plain language by default and the solver lines only with -v; a proof that was not checked is always shown | a first-time reader needs the calls and the goal they break, not variable counts; G1 still holds (nothing unchecked is hidden)
+2026-12-13 | cloud | the demo's stand-in server and the sample policies ship inside the wheel (pyproject force-include), resolved from the checkout when there is one | `pip install` then `levin-guard demo` with no clone
+2026-12-13 | cloud | refusals use the policy's words when a hint exists, instead of the core format's "must be within 0..N"; the receipt keeps the exact reason | the agent and the reader should not see folder numbers
+2026-12-13 | cloud | the README states the platform limits (tested on Linux; the solver build is Linux-only; macOS untested) and that the gate controls calls, not what the model says | claims in the README are the ones measured or run on 2026-12-13

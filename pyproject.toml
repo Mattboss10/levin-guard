@@ -1,6 +1,6 @@
 [project]
 name = "levin-guard"
-version = "0.1.0"
+version = "0.1.1"
 description = "A proof-checked policy gate for AI agents' tool calls: an MCP proxy, a prover and replayable receipts"
 readme = "README.md"
 license = "MIT"
