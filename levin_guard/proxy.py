@@ -80,10 +80,13 @@ def gate_server(
         args = dict(params.arguments or {})
         decision = gate.session_for(agent_session(ctx)).call(params.name, args)
         if not decision.allowed:
-            text = f"denied by policy: {decision.reason}"
             hint = explain(policy, params.name, args, decision.reason)
-            if hint:
-                text += f". {hint}"
+            if hint and decision.reason.startswith("argument ") and "must be within 0.." in decision.reason:
+                # The core format's wording ("path must be within 0..2": a folder number); the hint
+                # says the same in the policy's own words. The receipt keeps the exact reason.
+                text = f"denied by policy: {hint}"
+            else:
+                text = f"denied by policy: {decision.reason}" + (f". {hint}" if hint else "")
             return types.CallToolResult(content=[types.TextContent(type="text", text=text)], is_error=True)
         result = await upstream.call_tool(params.name, args)
         return types.CallToolResult(

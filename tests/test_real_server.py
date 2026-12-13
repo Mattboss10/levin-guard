@@ -85,6 +85,7 @@ def test_a_published_mcp_server_behind_the_proxy(tmp_path: Path) -> None:
     assert "ship on friday" in results[0][1] and "sk-test" in results[6][1]
     assert all(results[i][1].startswith("denied by policy") for i in (2, 3, 4, 5, 7))
     assert f"drafts: {work}/drafts" in results[5][1]  # the agent is told where it may look
+    assert "within 0.." not in results[5][1]  # in the policy's words, not the core format's
     assert "in none of the policy's folders" not in results[2][1]  # a known folder, a rule says no
     # Denied calls never reached the server: the folder shows only the allowed write.
     assert (work / "docs" / "plan.txt").read_text() == "ship on friday\n"
