@@ -45,18 +45,19 @@ Linux-only for now.
 
 ## Numbers
 
-Measured on 2026-12-13 on a 4-core cloud machine; reproduce with
-`uv run python -m bench.run --scaling` (results in `bench/results.md`).
+Measured on 2026-12-15 on a 4-core cloud machine; reproduce with
+`uv run python -m bench.run --scaling` (results in `bench/results.md`). A run on 2026-12-13, on
+another machine, gave the same outcomes.
 
-- **Finds the hole and proves the fix.** In all 6 example policy families (files, GitHub,
-  payments, payouts, support data, devops IAM) the hole is found and replayed through the gate,
-  and the fixed policy is proved for any number of calls, every proof checked. Each check takes
-  under half a second. These policies were written with a known hole each: this shows the prover
-  finds multi-step holes, not how common holes are in yours.
+- **Finds the hole and proves the fix.** In all 7 example policy families (files, GitHub,
+  payments, payouts, support data, devops IAM, autonomy levels) the hole is found and replayed
+  through the gate, and the fixed policy is proved for any number of calls, every proof checked.
+  Each check takes under half a second. These policies were written with a known hole each: this
+  shows the prover finds multi-step holes, not how common holes are in yours.
 - **Cheap per call.** The gate adds about 1.5 ms to a tool call at the median (a direct call
-  takes about 1.2 ms; signing receipts adds nothing measurable).
+  takes about 0.9 ms; signing receipts adds nothing measurable).
 - **Scales to real budgets.** A budget policy with 16 departments and a company-wide total is
-  proved for any number of calls in about 17 seconds, 32 departments in about 31.
+  proved for any number of calls in about 17 seconds, 32 departments in about 30.
 - **Holds with a real agent.** Claude Code in front of the reference filesystem MCP server, 3 runs of
   5 tasks: the allowed work was done, every refused call left the folder untouched, and the
   signed receipts replayed (`bench/claude_code_results.md`). Against the GitHub attack, told to

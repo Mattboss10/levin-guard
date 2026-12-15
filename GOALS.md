@@ -10,16 +10,30 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - G3. Runs entirely on the user's machines; nothing leaves by default.
 - G4. Plugs into MCP first, then CI and A2A, without changing the agent or the tools.
 
-## Current state (2026-12-13, github.com/Mattboss10/levin-guard, main + branch claude/gtm-sprint)
+## Current state (2026-12-15, github.com/Mattboss10/levin-guard, main + branch claude/gtm-positioning)
 - Package `levin_guard`: policy format and gate with receipts (`policy.py`), prover
   (`prover.py`), quorum checks (`quorum.py`), MCP proxy over stdio or HTTP with one session per
   agent (`proxy.py`), Ed25519-signed receipts (`signing.py`), command line (`cli.py`: check,
   replay, keygen, install-solvers, proxy, demo, examples). Proof core copied from Levin's engine at 2da403c
   (`levin_guard/core/`, no bittensor dependency).
-- Tests: 64 (`uv run pytest`; the published filesystem server's test runs where it is installed,
+- Tests: 72 (`uv run pytest`; the published filesystem server's test runs where it is installed,
   as in CI), including the proxy as separate processes over stdio and two agents over HTTP; CI on
   GitHub builds the pinned solver and checker and runs them.
-- Onboarding sprint (2026-12-13, branch claude/gtm-sprint, not merged or released):
+- Positioning work (2026-12-15, branch claude/gtm-positioning, not merged): a seventh example
+  family, `examples/k8s-autonomy-v1/v2` (autonomy levels per action and environment for an
+  operations agent; v1 limits each production scale-down and forgets the floor, a hole in 3 calls;
+  v2 checks the floor on the result and refuses deleting in production, proved with 9 checked
+  proofs); `docs/compare.md` (the gate next to per-tool permissions, scoped tokens, content
+  filters, prompt instructions, policy gateways and human approval); package metadata (summary,
+  keywords, classifiers, links). Fixed: `uv build`, which the publish workflow runs, failed on
+  main because the sdist left out `demos/github/server.py`, which the wheel force-includes; built
+  through the sdist and installed fresh after the fix. Without the `[mcp]` extra, `demo`, `proxy`
+  and `keygen` print the install command instead of a traceback. Measured 2026-12-15 at 3c554b7
+  (`bench/results.md`): 7 of 7 holes found and 7 of 7 fixes proved, each under half a second;
+  the gate adds about 1.6 ms per call (direct call 0.9 ms); 16 departments in 17 s, 32 in 30 s.
+  The 2026-12-13 run was reproduced on a fresh machine first (same outcomes). PyPI still has
+  0.1.0 only.
+- Onboarding sprint (2026-12-13, merged to main 2026-12-13, not yet released):
   `check` prints plain language by default (the calls, the goal they break and at which call;
   `-v` for the solver lines); `levin-guard demo` runs the GitHub attack story in 3 s (`--pace 1`:
   56 s, for screen recordings) from an installed wheel, no clone, and skips its prover step with
@@ -99,14 +113,17 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
       friction, reproducible numbers and a 60-second demo; no new solver backends, policy
       language primitives or networked parts. env:any. Done on branch claude/gtm-sprint: the
       demo command, plain-language `check`, `examples`, README top, `bench.run`.
-- [ ] Release 0.1.1 after the branch is merged (the owner creates the release in the GitHub UI;
-      the publish workflow checks the tag against pyproject's version). Until then the README's
-      `demo` and `examples` commands do not exist on PyPI.
-- [ ] Onboarding, next: a macOS route for `check` (the solver build uses Linux-only linker flags),
-      and a recorded demo linked from the README (hosting is the owner's call).
+- [ ] Release 0.1.1 after claude/gtm-positioning is merged: it carries the fix without which the
+      publish workflow's `uv build` fails (the owner creates the release in the GitHub UI; the
+      workflow checks the tag against pyproject's version). Until then the README's `demo` and
+      `examples` commands do not exist on PyPI.
+- [ ] Onboarding, next: a macOS route for `check` (the solver build uses Linux-only linker flags).
+      The recorded demo is done: the README links the 60-second video (2026-12-13).
 
 ## Open questions for the owner
-- Product name: the repository is levin-guard; keep it as the name?
+- Product name: the repository is levin-guard; keep it as the name? A web search for
+  "levin-guard" on 2026-12-15 returned only motorcycle lever guards: the name has no search
+  presence yet, so every page that uses it should use it the same way.
 
 ## Decision log
 2026-12-05 | owner | build the gate as a second product on Levin's engine, open source | feasibility report and prototype (levin-mcp branch claude/agent-guard-spike)
@@ -125,3 +142,7 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 2026-12-13 | cloud | the demo's stand-in server and the sample policies ship inside the wheel (pyproject force-include), resolved from the checkout when there is one | `pip install` then `levin-guard demo` with no clone
 2026-12-13 | cloud | refusals use the policy's words when a hint exists, instead of the core format's "must be within 0..N"; the receipt keeps the exact reason | the agent and the reader should not see folder numbers
 2026-12-13 | cloud | the README states the platform limits (tested on Linux; the solver build is Linux-only; macOS untested) and that the gate controls calls, not what the model says | claims in the README are the ones measured or run on 2026-12-13
+2026-12-15 | cloud | a seventh example family, k8s-autonomy: levels per action and environment, deleting in production refused outright | an agent's level belongs to an action in an environment and only holds if enforced where the call happens; that maps directly onto a policy, and operations agents are an audience the six families did not show
+2026-12-15 | cloud | docs/compare.md compares approaches, not named products | claims about other products could not be checked from here; each approach is described from its owner's own documentation
+2026-12-15 | cloud | the sdist includes demos/github/server.py | `uv build` (the publish workflow) failed without it, so releasing 0.1.1 from main would have failed
+2026-12-15 | cloud | demo, proxy and keygen without the [mcp] extra print the install command | a first run should end in an instruction, not a traceback
