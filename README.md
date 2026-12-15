@@ -1,13 +1,13 @@
 # levin-guard
 
-**Every call can be allowed, and the chain can still be a breach.**
+**Stop AI agents from chaining allowed tool calls into a leak.**
 
-An agent reads a private repository (allowed), then opens a pull request on a public one
-(allowed). Together they leak the private repository. That is the attack Invariant Labs
-showed against GitHub's MCP server in May 2025
-([write-up](https://invariantlabs.ai/blog/mcp-github-vulnerability)), and per-call permissions
-and content filters do not see it. GitHub's own Lockdown Mode is, in its words, "a best-effort
-content filter", "**not** an authorization boundary".
+Every call can be allowed, and the chain can still be a breach. An agent reads a private
+repository (allowed), then opens a pull request on a public one (allowed). Together they leak
+the private repository. That is the attack Invariant Labs showed against GitHub's MCP server in
+May 2025 ([write-up](https://invariantlabs.ai/blog/mcp-github-vulnerability)), and per-call
+permissions and content filters do not see it. GitHub's own Lockdown Mode is, in its words,
+"a best-effort content filter", "**not** an authorization boundary".
 
 levin-guard is a gate you put in front of an MCP server, on your own machine. You write rules
 about *sequences* of calls in JSON ("never write after reading `secrets/`", "at most $5,000 a
