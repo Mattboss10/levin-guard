@@ -10,7 +10,7 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - G3. Runs entirely on the user's machines; nothing leaves by default.
 - G4. Plugs into MCP first, then CI and A2A, without changing the agent or the tools.
 
-## Current state (2026-12-15, github.com/Mattboss10/levin-guard, main + branch claude/gtm-positioning)
+## Current state (2026-12-15, github.com/Mattboss10/levin-guard, main)
 - Package `levin_guard`: policy format and gate with receipts (`policy.py`), prover
   (`prover.py`), quorum checks (`quorum.py`), MCP proxy over stdio or HTTP with one session per
   agent (`proxy.py`), Ed25519-signed receipts (`signing.py`), command line (`cli.py`: check,
@@ -19,7 +19,7 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - Tests: 72 (`uv run pytest`; the published filesystem server's test runs where it is installed,
   as in CI), including the proxy as separate processes over stdio and two agents over HTTP; CI on
   GitHub builds the pinned solver and checker and runs them.
-- Positioning work (2026-12-15, branch claude/gtm-positioning, not merged): a seventh example
+- Positioning work (2026-12-15, merged to main the same day): a seventh example
   family, `examples/k8s-autonomy-v1/v2` (autonomy levels per action and environment for an
   operations agent; v1 limits each production scale-down and forgets the floor, a hole in 3 calls;
   v2 checks the floor on the result and refuses deleting in production, proved with 9 checked
@@ -31,9 +31,14 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
   and `keygen` print the install command instead of a traceback. Measured 2026-12-15 at 3c554b7
   (`bench/results.md`): 7 of 7 holes found and 7 of 7 fixes proved, each under half a second;
   the gate adds about 1.6 ms per call (direct call 0.9 ms); 16 departments in 17 s, 32 in 30 s.
-  The 2026-12-13 run was reproduced on a fresh machine first (same outcomes). PyPI still has
-  0.1.0 only.
-- Onboarding sprint (2026-12-13, merged to main 2026-12-13, not yet released):
+  The 2026-12-13 run was reproduced on a fresh machine first (same outcomes).
+- Released 0.1.1 (owner, 2026-12-15): the publish workflow passed on d3a2f44; PyPI has 0.1.1
+  (wheel and sdist) with the new summary. Installed from PyPI in an empty environment outside the
+  repository: `examples` lists 14 policies, `demo` skips its prover step with a hint until
+  `install-solvers` (28 s) and then runs in full, `check` finds the k8s-autonomy-v1 hole. The
+  GitHub About box carries the same summary, the PyPI link and 11 topics. The README's first
+  line is the owner's one-line description.
+- Onboarding sprint (2026-12-13, merged to main 2026-12-13, released in 0.1.1 on 2026-12-15):
   `check` prints plain language by default (the calls, the goal they break and at which call;
   `-v` for the solver lines); `levin-guard demo` runs the GitHub attack story in 3 s (`--pace 1`:
   56 s, for screen recordings) from an installed wheel, no clone, and skips its prover step with
@@ -45,8 +50,7 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
   fixes proved, each under half a second; the gate adds about 1.5 ms per call (direct call 1.2 ms);
   16 departments proved in 17 s, 32 in 31 s. `install-solvers` builds in 30 s on 4 cores (the
   README said "a few minutes"). Claude Code 2.1.346, filesystem server 2.4.2, 3 of 3 runs as
-  before (`bench/claude_code_results.md`). Tests: 64 (`uv run pytest`). Not yet true on PyPI:
-  0.1.0 predates `demo` and `examples`; the README's commands need release 0.1.1.
+  before (`bench/claude_code_results.md`). Tests: 64 (`uv run pytest`) at the time.
 - Sample policies: `examples/` (payments, support data, devops IAM, payouts with payees, email
   domains and business hours; each a v1 with a hole and a fixed v2).
 - The GitHub MCP attack (Invariant Labs, 2025-05-26), 2026-12-09: `demos/github/` (a stand-in
@@ -113,17 +117,14 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
       friction, reproducible numbers and a 60-second demo; no new solver backends, policy
       language primitives or networked parts. env:any. Done on branch claude/gtm-sprint: the
       demo command, plain-language `check`, `examples`, README top, `bench.run`.
-- [ ] Release 0.1.1 after claude/gtm-positioning is merged: it carries the fix without which the
-      publish workflow's `uv build` fails (the owner creates the release in the GitHub UI; the
-      workflow checks the tag against pyproject's version). Until then the README's `demo` and
-      `examples` commands do not exist on PyPI.
+- [x] Release 0.1.1 (owner, 2026-12-15), after claude/gtm-positioning was merged with the fix
+      for the publish workflow's `uv build`. Verified by installing from PyPI in a clean
+      environment.
 - [ ] Onboarding, next: a macOS route for `check` (the solver build uses Linux-only linker flags).
       The recorded demo is done: the README links the 60-second video (2026-12-13).
 
 ## Open questions for the owner
-- Product name: the repository is levin-guard; keep it as the name? A web search for
-  "levin-guard" on 2026-12-15 returned only motorcycle lever guards: the name has no search
-  presence yet, so every page that uses it should use it the same way.
+- None open. (The name is decided: see the decision log, 2026-12-15.)
 
 ## Decision log
 2026-12-05 | owner | build the gate as a second product on Levin's engine, open source | feasibility report and prototype (levin-mcp branch claude/agent-guard-spike)
@@ -146,3 +147,5 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 2026-12-15 | cloud | docs/compare.md compares approaches, not named products | claims about other products could not be checked from here; each approach is described from its owner's own documentation
 2026-12-15 | cloud | the sdist includes demos/github/server.py | `uv build` (the publish workflow) failed without it, so releasing 0.1.1 from main would have failed
 2026-12-15 | cloud | demo, proxy and keygen without the [mcp] extra print the install command | a first run should end in an instruction, not a traceback
+2026-12-15 | owner | keep the name levin-guard, spelled that way everywhere (GitHub, PyPI, posts) | a web search for it returned only motorcycle lever guards, so the name earns search presence only if every page uses it the same way
+2026-12-15 | owner | the README's first line: "Stop AI agents from chaining allowed tool calls into a leak." (picked, not tested with outside developers) | short, a change rather than a category, and in the words people search with; the GitHub About box keeps the longer descriptive sentence, which helps search
