@@ -1,22 +1,46 @@
 [project]
 name = "levin-guard"
 version = "0.1.1"
-description = "A proof-checked policy gate for AI agents' tool calls: an MCP proxy, a prover and replayable receipts"
+description = "A local gate for AI agents' MCP tool calls: finds multi-step loopholes before a policy goes live, blocks violating calls, and logs signed, replayable receipts"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 dependencies = []
 authors = [{ name = "Matthew Cohen" }]
-keywords = ["mcp", "ai-agents", "policy", "formal-verification", "sat"]
+keywords = [
+  "mcp",
+  "model-context-protocol",
+  "ai-agents",
+  "agent-security",
+  "llm-security",
+  "prompt-injection",
+  "guardrails",
+  "policy-as-code",
+  "claude-code",
+  "formal-verification",
+]
 classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: System Administrators",
   "License :: OSI Approved :: MIT License",
+  "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Security",
+  "Topic :: Software Development :: Quality Assurance",
   "Topic :: Software Development :: Testing",
 ]
 
 [project.urls]
 Homepage = "https://github.com/Mattboss10/levin-guard"
+Documentation = "https://github.com/Mattboss10/levin-guard#readme"
+Comparison = "https://github.com/Mattboss10/levin-guard/blob/main/docs/compare.md"
+"Demo video" = "https://drive.google.com/file/d/16Xw33DdEmR1t7u2nP_GZVdpO4-nvodOp/view?usp=sharing"
+Changelog = "https://github.com/Mattboss10/levin-guard/releases"
 Issues = "https://github.com/Mattboss10/levin-guard/issues"
 
 [project.optional-dependencies]
@@ -43,7 +67,16 @@ packages = ["levin_guard"]
 "demos/github/server.py" = "levin_guard/_demo/github_server.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["levin_guard", "tools", "examples", "tests", "README.md", "LICENSE", "action.yml"]
+include = [
+  "levin_guard",
+  "tools",
+  "examples",
+  "tests",
+  "demos/github/server.py",
+  "README.md",
+  "LICENSE",
+  "action.yml",
+]
 
 [tool.ruff]
 line-length = 110

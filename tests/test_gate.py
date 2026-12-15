@@ -19,7 +19,17 @@ from levin_guard.cnf import width_of
 from levin_guard.policy import PolicyError, Session, decide, initial_state, replay, validate
 from levin_guard.prover import analyse, certify, certify_split, decode, decode_state, encode
 from levin_guard.quorum import check_intersection, reachable, round_up_quorum
-from tests.policies import DATA_V1, DATA_V2, IAM_V1, IAM_V2, MONEY_V1, MONEY_V2, SCENARIOS
+from tests.policies import (
+    DATA_V1,
+    DATA_V2,
+    IAM_V1,
+    IAM_V2,
+    K8S_V1,
+    K8S_V2,
+    MONEY_V1,
+    MONEY_V2,
+    SCENARIOS,
+)
 
 # The gate ---------------------------------------------------------------------------
 
@@ -67,6 +77,21 @@ def test_the_runtime_check_stops_the_call_that_would_break_an_invariant() -> Non
     assert blocked.reason == "would break invariant 1"
 
 
+def test_autonomy_levels_hold_per_action_and_environment() -> None:
+    """examples/k8s-autonomy-v2.json: in staging the agent acts on its own; in prod it scales
+    down one replica at a time and never below 2 of 4; deleting in prod is level 2 (a person
+    does it), so the gate refuses it whatever the state."""
+    session = Session(K8S_V2)
+    assert session.call("delete_namespace_staging").allowed
+    assert session.call("scale_down_prod", {"by": 1}).allowed
+    assert session.call("scale_down_prod", {"by": 1}).allowed
+    assert not session.call("scale_down_prod", {"by": 1}).allowed  # would leave 1 of 4
+    assert session.call("scale_up_prod", {"by": 1}).allowed
+    assert session.call("scale_down_prod", {"by": 1}).allowed  # room again after scaling up
+    assert not session.call("scale_down_prod", {"by": 2}).allowed  # one replica at a time
+    assert not session.call("delete_namespace_prod").allowed
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -90,6 +115,7 @@ HOLES = [
     (MONEY_V1, 3, "transfer_money"),
     (DATA_V1, 3, "send_email"),
     (IAM_V1, 2, "grant_role"),
+    (K8S_V1, 3, "scale_down_prod"),
 ]
 
 
@@ -112,7 +138,7 @@ def test_each_hole_is_found_shortest_first_and_replayed(policy, length, last) ->
     assert replayed["gate_blocks_call"] == length  # the runtime check would have stopped it
 
 
-@pytest.mark.parametrize("policy", [MONEY_V2, DATA_V2, IAM_V2], ids=lambda p: p["name"])
+@pytest.mark.parametrize("policy", [MONEY_V2, DATA_V2, IAM_V2, K8S_V2], ids=lambda p: p["name"])
 def test_each_fix_is_proved_for_any_number_of_calls(policy) -> None:  # type: ignore[no-untyped-def]
     report = analyse(policy, 8)
     assert report["verdict"] == "proved for any number of calls"

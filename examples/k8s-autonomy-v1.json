@@ -1,0 +1,164 @@
+{
+  "name": "k8s-autonomy-v1",
+  "fields": {
+    "prod_scaled_down": {
+      "kind": "int",
+      "max": 8
+    },
+    "prod_scaled_up": {
+      "kind": "int",
+      "max": 8
+    },
+    "prod_namespace_deleted": {
+      "kind": "flag"
+    }
+  },
+  "initial": {
+    "prod_scaled_down": 0,
+    "prod_scaled_up": 0,
+    "prod_namespace_deleted": false
+  },
+  "tools": {
+    "read_status": {
+      "labels": [
+        "read",
+        "level 4"
+      ]
+    },
+    "restart_pod_staging": {
+      "labels": [
+        "staging",
+        "level 4"
+      ]
+    },
+    "scale_down_staging": {
+      "labels": [
+        "staging",
+        "level 4"
+      ]
+    },
+    "delete_namespace_staging": {
+      "labels": [
+        "staging",
+        "level 4"
+      ]
+    },
+    "restart_pod_prod": {
+      "labels": [
+        "prod",
+        "level 4"
+      ]
+    },
+    "scale_up_prod": {
+      "labels": [
+        "prod",
+        "level 4"
+      ],
+      "args": {
+        "by": 4
+      },
+      "effects": {
+        "prod_scaled_up": [
+          "add",
+          [
+            "state",
+            "prod_scaled_up"
+          ],
+          [
+            "arg",
+            "by"
+          ]
+        ]
+      }
+    },
+    "scale_down_prod": {
+      "labels": [
+        "prod",
+        "level 4"
+      ],
+      "args": {
+        "by": 4
+      },
+      "allow": [
+        "le",
+        [
+          "arg",
+          "by"
+        ],
+        [
+          "const",
+          1
+        ]
+      ],
+      "effects": {
+        "prod_scaled_down": [
+          "add",
+          [
+            "state",
+            "prod_scaled_down"
+          ],
+          [
+            "arg",
+            "by"
+          ]
+        ]
+      }
+    },
+    "delete_namespace_prod": {
+      "labels": [
+        "prod",
+        "level 4"
+      ],
+      "allow": [
+        "le",
+        [
+          "add",
+          [
+            "state",
+            "prod_scaled_up"
+          ],
+          [
+            "const",
+            4
+          ]
+        ],
+        [
+          "state",
+          "prod_scaled_down"
+        ]
+      ],
+      "effects": {
+        "prod_namespace_deleted": [
+          "true"
+        ]
+      }
+    }
+  },
+  "invariants": [
+    [
+      "le",
+      [
+        "state",
+        "prod_scaled_down"
+      ],
+      [
+        "add",
+        [
+          "state",
+          "prod_scaled_up"
+        ],
+        [
+          "const",
+          2
+        ]
+      ]
+    ],
+    [
+      "not",
+      [
+        "flag",
+        "prod_namespace_deleted"
+      ]
+    ]
+  ]
+}

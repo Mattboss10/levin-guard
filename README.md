@@ -20,7 +20,8 @@ day across all payees"). Then:
   with a proof that an independent, formally verified checker accepted.
 - **The GitHub Action** runs the prover on every pull request that changes a policy.
 
-Nothing is sent anywhere.
+Nothing is sent anywhere. How this differs from per-tool permissions, scoped tokens, content
+filters and policy gateways: [docs/compare.md](docs/compare.md).
 
 **Watch it first:** [the 60-second demo](https://drive.google.com/file/d/16Xw33DdEmR1t7u2nP_GZVdpO4-nvodOp/view?usp=sharing),
 a terminal replay of what `levin-guard demo` prints.
@@ -117,6 +118,27 @@ python demos/github/attack.py --policy examples/github-v2.json  # through the ga
 
 The prover finds the route v1 forgot, with no hint: read `roadmap`, then `push_files` to the
 public repository. Details, limits and how to run it with Claude Code: `demos/github/README.md`.
+
+## Autonomy levels, enforced at the gate
+
+A common way to grade an agent's freedom is a ladder from "explains" to "acts on its own", with
+the level set per action and environment rather than per agent: restarting pods in staging can
+be automatic while deleting data in production never is
+([a short summary of the idea](https://dev.to/dovzhikova/the-3am-test-autonomy-levels-for-ai-agents-in-kubernetes-operations-hn)).
+A level only holds if it is enforced where the call happens, not in the prompt.
+`examples/k8s-autonomy-v2.json` does that for an operations agent:
+
+- staging: restart, scale and delete on its own;
+- production: restart, and scale down one replica at a time, never below 2 of 4;
+- deleting in production: refused, so the agent proposes and a person acts.
+
+```
+levin-guard check examples/k8s-autonomy-v1.json   # one replica at a time, no floor: hole in 3 calls
+levin-guard check examples/k8s-autonomy-v2.json   # the floor checked on the result: proved
+```
+
+v1 is the easy mistake: it limits each step and forgets the total. Each of three scale-downs is
+allowed; together they leave production with one replica.
 
 ## In CI: check policy changes on every pull request
 

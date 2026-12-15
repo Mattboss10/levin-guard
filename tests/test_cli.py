@@ -2,6 +2,7 @@
 replay catches a changed receipt, and a broken policy is an error, not a verdict."""
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -37,6 +38,26 @@ def test_check_names_the_goal_that_breaks_in_plain_words(capsys: pytest.CaptureF
     assert "variables" not in out and "proof checked" not in out  # solver lines only with --verbose
     main(["check", str(EXAMPLES / "payments-v1.json"), "--verbose"])
     assert "proof checked by cake_lpr" in capsys.readouterr().out
+
+
+def test_check_finds_the_missing_floor_in_the_autonomy_levels_example(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["check", str(EXAMPLES / "k8s-autonomy-v1.json")]) == 1
+    out = capsys.readouterr().out
+    assert "3. scale_down_prod" in out and "<- breaks: prod_scaled_down <= prod_scaled_up + 2" in out
+    assert main(["check", str(EXAMPLES / "k8s-autonomy-v2.json")]) == 0
+    assert "not prod_namespace_deleted" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("command", "module"), [("demo", "levin_guard.demo"), ("proxy", "anyio")])
+def test_a_missing_extra_is_one_line_not_a_traceback(
+    command: str, module: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setitem(sys.modules, module, None)  # importing it now fails as if not installed
+    args = [command] if command == "demo" else [command, str(EXAMPLES / "files-v2.json"), "--", "true"]
+    assert main(args) == 2
+    assert 'pip install "levin-guard[mcp]"' in capsys.readouterr().err
 
 
 def test_check_says_which_goal_was_proved(capsys: pytest.CaptureFixture[str]) -> None:

@@ -69,8 +69,22 @@ def _replay(args: argparse.Namespace) -> int:
     return 0 if all_ok and files else 1
 
 
+def _needs_extra(command: str, missing: ModuleNotFoundError) -> int:
+    """`pip install levin-guard` without the extra gives the check and replay commands; the
+    proxy, the demo and signing need it. Say so in one line instead of a traceback."""
+    print(
+        f'levin-guard {command} needs the MCP extra: pip install "levin-guard[mcp]" '
+        f"(missing: {missing.name})",
+        file=sys.stderr,
+    )
+    return 2
+
+
 def _keygen(args: argparse.Namespace) -> int:
-    from levin_guard.signing import generate
+    try:
+        from levin_guard.signing import generate
+    except ModuleNotFoundError as missing:
+        return _needs_extra("keygen", missing)
 
     public = generate(args.key)
     print(f"private key written to {args.key} (keep it secret; never commit it)")
@@ -121,15 +135,21 @@ def _examples(args: argparse.Namespace) -> int:
 
 
 def _demo(args: argparse.Namespace) -> int:
-    from levin_guard.demo import run
+    try:
+        from levin_guard.demo import run
+    except ModuleNotFoundError as missing:
+        return _needs_extra("demo", missing)
 
     return run(args.pace, args.keep)
 
 
 def _proxy(args: argparse.Namespace) -> int:
-    import anyio
+    try:
+        import anyio
 
-    from levin_guard.proxy import run_http, run_stdio
+        from levin_guard.proxy import run_http, run_stdio
+    except ModuleNotFoundError as missing:
+        return _needs_extra("proxy", missing)
 
     if not args.command and not args.upstream:
         print("levin-guard proxy: give the MCP server's command after --, or --upstream URL", file=sys.stderr)
