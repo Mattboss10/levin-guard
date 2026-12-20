@@ -22,6 +22,14 @@ Additions over the core format (policy.py):
   value of the enum "payee". Read it as ["state", "sent", ["arg", "payee"]] and write it with the
   effect key "sent[payee]" (the counter for the payee named in the call). In goals,
   ["state", "sent", "each"] means every counter: the goal is checked for each value.
+- Decimal numbers: an argument declared {"decimal": 2, "max": 250000} takes a number with at
+  most 2 places after the point and counts it in hundredths (money: 98.7 is 9870 cents).
+  Limits in "allow", "effects" and goals are written in that smallest unit. A number with more
+  places, one that is not a number, or one outside 0..max once scaled, is denied.
+- Defaults: a text-value or decimal argument may declare "default", the value the gate uses
+  when a call leaves the argument out (as the tool itself would). An enum may hold null, so a
+  recipient that may be left out to keep the current one is {"enum": "payee_or_keep",
+  "default": null} with null in the list; leaving it out and sending null read the same.
 
 `normalize` turns such a policy into a core one: text values become their positions in the
 list, context values become arguments every tool takes ("@hour"), and a tool that touches a
@@ -30,6 +38,7 @@ call the same way; `surface_call` maps a core call back for people to read.
 """
 
 import copy
+import decimal
 import json
 import os
 import posixpath
@@ -48,7 +57,9 @@ def _arg_kinds(policy: Policy) -> list[Any]:
 
 def is_extended(policy: Policy) -> bool:
     text = json.dumps(policy)
-    if any(isinstance(a, dict) and ("path" in a or "text" in a) for a in _arg_kinds(policy)):
+    if any(
+        isinstance(a, dict) and ("path" in a or "text" in a or "decimal" in a) for a in _arg_kinds(policy)
+    ):
         return True
     return any(k in policy for k in ("enums", "context")) or '"per"' in text or '"enum"' in text
 
@@ -57,18 +68,50 @@ def _path_enum(tool: str, arg: str) -> str:
     return f"@path:{tool}.{arg}"
 
 
+def scaled(value: Any, places: int) -> int:
+    """A decimal argument's value counted in its smallest unit (value x 10**places), or -1,
+    which the gate denies, when it is not a number or has more places than declared."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return -1
+    exact = decimal.Decimal(str(value)).scaleb(places)
+    if not exact.is_finite() or exact != exact.to_integral_value():
+        return -1
+    return int(exact)
+
+
+def _check_decimal(where: str, kind: Mapping[str, Any]) -> None:
+    places, top = kind.get("decimal"), kind.get("max")
+    if isinstance(places, bool) or not isinstance(places, int) or not 0 <= places <= 6:
+        raise PolicyError(f"{where}: decimal must be the number of places, 0 to 6")
+    if isinstance(top, bool) or not isinstance(top, int) or top < 1:
+        raise PolicyError(f"{where}: a decimal argument needs a whole-number max of at least 1")
+    if "default" in kind and not 0 <= scaled(kind["default"], places) <= top:
+        raise PolicyError(f"{where}: the default must be a number the argument accepts")
+
+
 def _desugar(policy: Policy) -> dict[str, Any]:
-    """Path classes become text values (one list per argument) and free-text arguments leave
-    the core call."""
+    """Path classes become text values (one list per argument), decimal arguments become whole
+    numbers, and free-text arguments leave the core call."""
     out = copy.deepcopy(dict(policy))
     enums = dict(out.get("enums", {}))
     for tool, spec in out.get("tools", {}).items():
         args = {}
         for name, kind in spec.get("args", {}).items():
+            where = f"tool {tool}: argument {name}"
             if isinstance(kind, dict) and "text" in kind:
                 if kind["text"] != "any":
-                    raise PolicyError(f"tool {tool}: argument {name}: text must be 'any'")
+                    raise PolicyError(f"{where}: text must be 'any'")
+                if "default" in kind:
+                    raise PolicyError(f"{where}: free text may be left out already; it takes no default")
                 continue
+            if isinstance(kind, dict) and "decimal" in kind:
+                _check_decimal(where, kind)
+                args[name] = kind["max"]
+                continue
+            if isinstance(kind, dict) and "enum" in kind and "default" in kind:
+                listed = enums.get(kind["enum"])
+                if not isinstance(listed, list) or kind["default"] not in listed:
+                    raise PolicyError(f"{where}: the default must be one of the values of {kind['enum']!r}")
             if isinstance(kind, dict) and "path" in kind:
                 classes = kind["path"]
                 if (
@@ -303,6 +346,9 @@ def explain(policy: Policy, tool: str, args: Mapping[str, Any], reason: str = ""
             values = policy.get("enums", {}).get(kind["enum"], [])
             if args[name] not in values:
                 return f"{name} must be one of: {', '.join(map(str, values))}"
+        if "decimal" in kind and not 0 <= scaled(args[name], kind["decimal"]) <= kind["max"]:
+            top = decimal.Decimal(kind["max"]).scaleb(-kind["decimal"])
+            return f"{name} must be a number from 0 to {top} with at most {kind['decimal']} decimal places"
     if reason.startswith("would break invariant "):
         try:
             index = int(reason.rsplit(" ", 1)[1]) - 1
@@ -313,6 +359,8 @@ def explain(policy: Policy, tool: str, args: Mapping[str, Any], reason: str = ""
             return None
         return f"the goal it would break: {render(goal)}"
     if reason.endswith(": the policy's rule does not allow this call") and "allow" in spec:
+        if spec["allow"] == ["false"]:
+            return f"{tool} is never allowed through the gate by this policy; it stays with a person"
         return f"the rule it fails: {render(spec['allow'])}"
     return None
 
@@ -329,13 +377,20 @@ def core_call(
     spec = policy["tools"][tool]
     enums = policy.get("enums", {})
     declared = spec.get("args", {})
+    # A declared default stands in for an argument the call leaves out (module docstring).
+    left_out = {
+        n: k["default"] for n, k in raw.items() if isinstance(k, dict) and "default" in k and n not in args
+    }
+    args = {**args, **left_out}
     out: dict[str, Any] = {}
     for name, value in args.items():
         kind = declared.get(name)
         given = raw.get(name)
         if isinstance(given, dict) and "text" in given:
             continue  # free text: passed to the tool, never reasoned about
-        if isinstance(given, dict) and "path" in given:
+        if isinstance(given, dict) and "decimal" in given:
+            out[name] = scaled(value, given["decimal"])  # -1 when it cannot be read: denied
+        elif isinstance(given, dict) and "path" in given:
             picked = classify_path(given, value)
             out[name] = enums[kind["enum"]].index(picked) if picked is not None else -1
         elif isinstance(kind, dict):
@@ -359,6 +414,7 @@ def core_call(
 
 def surface_call(policy: Policy, tool: str, args: Mapping[str, int]) -> tuple[str, dict[str, Any]]:
     """A core call as people wrote the policy: tool names, text values and context."""
+    raw = policy.get("tools", {}).get(tool.partition("@")[0], {}).get("args", {})
     policy = _desugar(policy)
     base, _, picked = tool.partition("@")
     spec = policy["tools"].get(base, {})
@@ -369,7 +425,11 @@ def surface_call(policy: Policy, tool: str, args: Mapping[str, int]) -> tuple[st
         out[index] = target
     for name, number in args.items():
         kind = spec.get("args", {}).get(name)
-        out[name] = enums[kind["enum"]][number] if isinstance(kind, dict) else number
+        given = raw.get(name)
+        if isinstance(given, dict) and "decimal" in given:
+            out[name] = float(decimal.Decimal(number).scaleb(-given["decimal"]))
+        else:
+            out[name] = enums[kind["enum"]][number] if isinstance(kind, dict) else number
     return base, out
 
 

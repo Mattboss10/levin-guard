@@ -104,3 +104,116 @@ def test_refusals_are_explained_in_the_policy_s_own_words() -> None:
     assert explain(github, "add_issue_comment", comment, reason) == (
         "the rule it fails: not (read_private and repo in website)"
     )
+
+
+MONEY = {
+    "name": "decimals and defaults",
+    "enums": {"payee": ["a", "b"], "payee_or_keep": [None, "a", "b"]},
+    "fields": {"sent": {"kind": "int", "max": 1000000}},
+    "initial": {"sent": 0},
+    "tools": {
+        "pay": {
+            "args": {
+                "to": {"enum": "payee"},
+                "amount": {"decimal": 2, "max": 1000000},
+                "memo": {"text": "any"},
+            },
+            "allow": ["le", ["add", ["state", "sent"], ["arg", "amount"]], ["const", 25000]],
+            "effects": {"sent": ["add", ["state", "sent"], ["arg", "amount"]]},
+        },
+        "update": {
+            "args": {
+                "id": {"text": "any"},
+                "to": {"enum": "payee_or_keep", "default": None},
+                "amount": {"decimal": 2, "max": 1000000, "default": 0},
+            },
+            "allow": ["le", ["arg", "amount"], ["const", 25000]],
+        },
+        "reset_password": {"args": {"password": {"text": "any"}}, "allow": ["false"]},
+    },
+    "invariants": [["le", ["state", "sent"], ["const", 25000]]],
+}
+
+
+def test_decimal_amounts_are_counted_exactly_in_their_smallest_unit() -> None:
+    from levin_guard.language import core_call, scaled
+
+    assert [scaled(v, 2) for v in (98.7, 0.01, 12, -1, 98.705, True, "5", float("nan"))] == [
+        9870,
+        1,
+        1200,
+        -100,
+        -1,
+        -1,
+        -1,
+        -1,
+    ]
+    assert core_call(MONEY, "pay", {"to": "a", "amount": 98.7, "memo": "x"})[1] == {"to": 0, "amount": 9870}
+    s = Session(MONEY)
+    assert s.call("pay", {"to": "a", "amount": 98.7}).allowed
+    assert not s.call("pay", {"to": "a", "amount": 0.005}).allowed  # a third decimal place
+    assert not s.call("pay", {"to": "b", "amount": "150"}).allowed  # not a number
+    assert s.call("pay", {"to": "b", "amount": 150.3}).allowed  # 98.70 + 150.30 = 249.00 of 250.00
+    assert not s.call("pay", {"to": "b", "amount": 1.01}).allowed  # one cent too many in total
+    ok, why = replay(MONEY, s.receipts)
+    assert ok, why
+
+
+def test_a_left_out_argument_takes_its_declared_default() -> None:
+    from levin_guard.language import core_call
+
+    assert core_call(MONEY, "update", {"id": 7})[1] == {"to": 0, "amount": 0}
+    assert core_call(MONEY, "update", {"id": 7, "to": None, "amount": 12})[1] == {"to": 0, "amount": 1200}
+    s = Session(MONEY)
+    assert s.call("update", {"id": 7, "amount": 12}).allowed  # recipient kept
+    assert s.call("update", {"id": 7, "to": "b"}).allowed
+    assert not s.call("update", {"id": 7, "to": "mallory"}).allowed
+
+
+def test_defaults_and_decimals_are_checked_when_the_policy_is_read() -> None:
+    import copy
+
+    import pytest
+
+    from levin_guard.policy import PolicyError
+
+    for broken in (
+        {"enum": "payee", "default": "mallory"},  # not one of the values
+        {"decimal": 2, "max": 100, "default": 5},  # 500 hundredths: over the max
+        {"decimal": 9, "max": 100},  # too many places
+        {"text": "any", "default": "x"},  # free text may be left out already
+    ):
+        policy = copy.deepcopy(MONEY)
+        policy["tools"]["pay"]["args"]["to"] = broken
+        with pytest.raises(PolicyError):
+            normalize(policy)
+
+
+def test_decimal_refusals_and_tools_never_allowed_are_explained() -> None:
+    from levin_guard.language import explain
+
+    assert explain(MONEY, "pay", {"to": "a", "amount": 0.005}) == (
+        "amount must be a number from 0 to 10000.00 with at most 2 decimal places"
+    )
+    reason = Session(MONEY).call("reset_password", {"password": "x"}).reason
+    assert explain(MONEY, "reset_password", {"password": "x"}, reason) == (
+        "reset_password is never allowed through the gate by this policy; it stays with a person"
+    )
+
+
+def test_the_prover_reads_decimals_and_shows_counterexamples_in_them() -> None:
+    import pytest
+
+    from levin_guard.core.sandbox import tool_path
+
+    try:
+        tool_path("cadical")
+    except FileNotFoundError:
+        pytest.skip("needs the pinned solver (levin-guard install-solvers)")
+    loose = json.loads(json.dumps(MONEY))
+    loose["tools"]["pay"]["allow"] = ["le", ["arg", "amount"], ["const", 25000]]  # forgets the total
+    report = analyse(loose, 4)
+    assert report["verdict"] == "hole found"
+    amounts = [args["amount"] for tool, args in report["readable"] if tool == "pay"]
+    assert all(isinstance(a, float) and 0 <= a <= 250 for a in amounts) and sum(amounts) > 250
+    assert analyse(MONEY, 4)["verdict"] == "proved for any number of calls"
