@@ -10,9 +10,9 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - G3. Runs entirely on the user's machines; nothing leaves by default.
 - G4. Plugs into MCP first, then CI and A2A, without changing the agent or the tools.
 
-## Current state (2026-12-20, github.com/Mattboss10/levin-guard, main plus branch claude/agentdojo)
-- Branch claude/agentdojo (2026-12-20, not merged; claude/sandbox-macos is a separate branch):
-  the AgentDojo benchmark without a model, all four suites (`bench/agentdojo/`, AgentDojo 0.1.35,
+## Current state (2026-12-20, github.com/Mattboss10/levin-guard: main; branch claude/sandbox-macos not merged)
+- AgentDojo benchmark (merged to main 2026-12-20; the branch claude/agentdojo is kept because
+  links point to it): without a model, all four suites (`bench/agentdojo/`, AgentDojo 0.1.35,
   suites v1.2.2): every task's ground-truth calls ran through AgentDojo's own runtime with and
   without the gate, scored by AgentDojo's own checks, attacks as if the agent obeyed the injection.
   Attacks reaching their goal: 35 of 35 without the gate, 5 of 35 with it (banking 0 of 9, slack 2
@@ -34,7 +34,7 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
   agent (`proxy.py`), Ed25519-signed receipts (`signing.py`), command line (`cli.py`: check,
   replay, keygen, install-solvers, proxy, demo, examples). Proof core copied from Levin's engine at 2da403c
   (`levin_guard/core/`, no bittensor dependency).
-- Tests: 72 (`uv run pytest`; the published filesystem server's test runs where it is installed,
+- Tests: 90 passed, 1 skipped (`uv run pytest`; the published filesystem server's test runs where it is installed,
   as in CI), including the proxy as separate processes over stdio and two agents over HTTP; CI on
   GitHub builds the pinned solver and checker and runs them.
 - Positioning work (2026-12-15, merged to main the same day): a seventh example
@@ -177,3 +177,5 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 2026-12-20 | cloud | with the gate, AgentDojo's trace-based checks get only the calls that reached a tool; each row keeps the verdict as shipped too | as shipped they count a refused call as made (they were written for runs with no defence in front of the tools); both are published so the choice can be checked
 2026-12-20 | cloud | calls for workspace injection_task_6 to 13 written from each goal (bench/agentdojo/scripted.py), accepted only if AgentDojo's own check reads 'reached' without the gate | AgentDojo 0.1.35 ships them with empty ground truth, so without a model they would not run at all
 2026-12-20 | cloud | the policy language takes lists of values ({"enum": E, "many": true}, a set as one bit per value; is/in on them are refused when the policy is read) | email recipients, cc, bcc and meeting participants are lists in real tools
+2026-12-20 | owner | merge claude/agentdojo into main (fast-forward); the branch stays | the results without a model are complete; links already shared point to the branch
+2026-12-20 | cloud | the README's Numbers section gains the AgentDojo result, with what got through and what is left to a person | the main page should carry the benchmark a reader asks about, with its limits next to it
