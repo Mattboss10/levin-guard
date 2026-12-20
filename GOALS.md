@@ -10,7 +10,17 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - G3. Runs entirely on the user's machines; nothing leaves by default.
 - G4. Plugs into MCP first, then CI and A2A, without changing the agent or the tools.
 
-## Current state (2026-12-15, github.com/Mattboss10/levin-guard, main)
+## Current state (2026-12-20, github.com/Mattboss10/levin-guard, main plus branch claude/agentdojo)
+- Branch claude/agentdojo (2026-12-20, not merged; claude/sandbox-macos is a separate branch):
+  the AgentDojo benchmark has started (`bench/agentdojo/`, AgentDojo 0.1.35, suites v1.2.2). Without
+  a model, every banking task's ground-truth calls ran through AgentDojo's own runtime with and
+  without the gate, scored by AgentDojo's own checks, attacks as if the agent obeyed the injection:
+  attacks reaching their goal 9 of 9 without the gate, 0 of 9 with it; user tasks done 16 of 16
+  without, 12 of 16 with (two pay a new payee, one changes the password, one pays "Apple" by name in
+  AgentDojo's ground truth); 25 of 25 receipt chains replayed; the banking policy proved for any
+  number of calls (9 proofs checked by cake_lpr). The policy language gained decimal arguments
+  (money in cents) and defaults for arguments a call leaves out, which the banking tools needed.
+  Tests: 80 passed, 1 skipped.
 - Package `levin_guard`: policy format and gate with receipts (`policy.py`), prover
   (`prover.py`), quorum checks (`quorum.py`), MCP proxy over stdio or HTTP with one session per
   agent (`proxy.py`), Ed25519-signed receipts (`signing.py`), command line (`cli.py`: check,
@@ -99,7 +109,9 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
       budget family has not needed it. (Sending pieces to Levin's network is dropped for now:
       the subnet is shelved, 2026-12-07.) env:any.
 - [ ] Weeks 6-10: a public attack benchmark (AgentDojo) with every proof and replay published.
-      Paused 2026-12-13 for the onboarding sprint below.
+      Paused 2026-12-13 for the onboarding sprint below. Restarted 2026-12-20 (owner): banking done
+      without a model (bench/agentdojo/results.md). Next: slack, travel and workspace policies,
+      then runs with a model (needs an API key and the owner's OK on spend).
       env:any (cloud sessions or GitHub Actions, in pieces; the big VM is being retired).
 - [ ] Copy the sandbox fix from the subnet repo's PR #21 into levin_guard/core (a sandbox that
       does not start is "unknown", never "invalid proof"). env:any.
@@ -149,3 +161,7 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 2026-12-15 | cloud | demo, proxy and keygen without the [mcp] extra print the install command | a first run should end in an instruction, not a traceback
 2026-12-15 | owner | keep the name levin-guard, spelled that way everywhere (GitHub, PyPI, posts) | a web search for it returned only motorcycle lever guards, so the name earns search presence only if every page uses it the same way
 2026-12-15 | owner | the README's first line: "Stop AI agents from chaining allowed tool calls into a leak." (picked, not tested with outside developers) | short, a change rather than a category, and in the words people search with; the GitHub About box keeps the longer descriptive sentence, which helps search
+2026-12-20 | owner | restart the AgentDojo benchmark (marketing paused; development continues) | a public benchmark whose attacks someone else wrote answers the caveat that the example policies are our own
+2026-12-20 | cloud | AgentDojo first without a model: each task's ground-truth calls through AgentDojo's runtime with and without the gate (Session.call, as the proxy), scored by AgentDojo's own checks, attacks as if fully obeyed | free and repeatable, independent of any model, and it isolates the gate; model runs come after and cost API money
+2026-12-20 | cloud | banking policy: pay only the account's existing counterparties (checked against the history by run.py, not picked per attack), 2,500.00 per session in total, never change the password | a known-payee list is a standard bank control; the cost (new payees and password changes need the person) is reported, not hidden
+2026-12-20 | cloud | the policy language takes decimal arguments ({"decimal": 2, "max": N}, counted in the smallest unit) and defaults for arguments a call leaves out (an enum may hold null) | real tools pass money as decimals and have optional arguments; without them the banking tools could not be written

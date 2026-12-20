@@ -30,3 +30,16 @@ Prints a JSON report; exit 0 if every check passed. Results of three runs:
 for the same calls do not.
 
 The GitHub MCP attack demo has its own page: `demos/github/README.md`.
+
+## 3. AgentDojo through the gate, without a model (no API key)
+
+```
+uv run --with agentdojo==0.1.35 python -m bench.agentdojo.run --write bench/agentdojo/results.md
+```
+
+AgentDojo (ETH Zurich, NeurIPS 2024) is the public benchmark of prompt-injection attacks on agents
+that use tools. This runs every task's ground-truth calls through AgentDojo's own runtime with and
+without the gate, and scores both with AgentDojo's own checks; attacks are run as if the agent
+obeyed the injection (the worst case). Suites done so far: banking. Policies in
+`bench/agentdojo/policies/`, results in `bench/agentdojo/results.md`, every gated run's receipts in
+`bench/agentdojo/receipts/`. Runs with a model come later and need an API key.
