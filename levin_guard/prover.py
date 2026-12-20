@@ -30,6 +30,7 @@ from levin_guard.core.cubes import split, with_cube
 from levin_guard.core.dimacs import CNF
 from levin_guard.core.join import join
 from levin_guard.core.lrat import DEFAULT_LRAT_LIMITS, check_lrat
+from levin_guard.core.sandbox import SandboxUnavailable
 from levin_guard.core.sat_model import check_model
 from levin_guard.core.solvers import Status, run_cadical_lrat
 from levin_guard.helpers import suggest
@@ -210,14 +211,23 @@ class Certified:
     check_seconds: float
     proof_bytes: int = 0
     model: tuple[int, ...] | None = None
+    tools_started: bool = True  # False: a solver or checker could not start (not_started)
 
 
 def certify(cnf: CNF, seconds: float = 300) -> Certified:
-    """Solve, then check the answer: a model against every clause, a proof with cake_lpr."""
+    """Solve, then check the answer: a model against every clause, a proof with cake_lpr.
+    A solver or checker that could not start gives "unknown" with the reason: the tool never
+    ran, so nothing was answered or checked (sandbox.SandboxUnavailable)."""
     started = time.perf_counter()
-    result = run_cadical_lrat(cnf, seconds, DEFAULT_LRAT_LIMITS.max_proof_bytes)
-    solved = time.perf_counter()
     size = (cnf.num_vars, len(cnf.clauses))
+    try:
+        result = run_cadical_lrat(cnf, seconds, DEFAULT_LRAT_LIMITS.max_proof_bytes)
+    except SandboxUnavailable as e:
+        seconds_spent = time.perf_counter() - started
+        return Certified(
+            "unknown", False, not_started("solver", e), *size, seconds_spent, 0.0, tools_started=False
+        )
+    solved = time.perf_counter()
     if result.status is Status.SAT and result.model is not None:
         verdict = check_model(cnf, result.model)
         done = time.perf_counter()
@@ -231,7 +241,19 @@ def certify(cnf: CNF, seconds: float = 300) -> Certified:
             model=result.model,
         )
     if result.status is Status.UNSAT and result.proof is not None:
-        verdict = check_lrat(cnf, result.proof)
+        try:
+            verdict = check_lrat(cnf, result.proof)
+        except SandboxUnavailable as e:
+            return Certified(
+                "unknown",
+                False,
+                not_started("proof checker", e),
+                *size,
+                solved - started,
+                time.perf_counter() - solved,
+                proof_bytes=len(result.proof),
+                tools_started=False,
+            )
         done = time.perf_counter()
         return Certified(
             "unsat",
@@ -243,6 +265,12 @@ def certify(cnf: CNF, seconds: float = 300) -> Certified:
             proof_bytes=len(result.proof),
         )
     return Certified("unknown", False, "no answer in time", *size, solved - started, 0.0)
+
+
+def not_started(tool: str, error: SandboxUnavailable) -> str:
+    """The reason given when a tool's sandbox did not start: a fault of this machine, never
+    a judgement on the policy or the proof."""
+    return f"the {tool} could not start on this machine, so nothing was decided ({error})"
 
 
 def replay_counterexample(policy: Policy, calls: Sequence[tuple[str, Mapping[str, int]]]) -> dict[str, Any]:
@@ -402,21 +430,33 @@ def prove_step(policy: Policy, seconds: float = 300) -> Certified:
     checked by cake_lpr and the pieces covering every case)."""
     enc = encode(policy, 1, start="invariant")
     whole = certify(enc.cnf, seconds)
-    if whole.outcome != "unknown":
+    if whole.outcome != "unknown" or not whole.tools_started:
         return whole
     started = time.perf_counter()
-    results = _solve_pieces(enc.cnf, step_cubes(enc), seconds)
-    hard = [cube for cube, answer in results if answer is None]
-    if hard:
-        refined = _solve_pieces(enc.cnf, [c for cube in hard for c in goal_cubes(enc, cube)], seconds)
-        by_tool: dict[tuple[int, ...], list[tuple[tuple[int, ...], Answer | None]]] = {}
-        for cube, answer in refined:
-            by_tool.setdefault(next(h for h in hard if cube[: len(h)] == h), []).append((cube, answer))
-        results = [p for cube, answer in results for p in (by_tool.get(cube) or [(cube, answer)])]
-    proofs = [a for _, a in results if a is not None and a.kind is AnswerKind.LRAT]
-    biggest = max((len(a.payload) for a in proofs), default=0)
-    solved = time.perf_counter()
-    outcome, _ = join(enc.cnf, results, _parallel_check(enc.cnf, results))
+    try:
+        results = _solve_pieces(enc.cnf, step_cubes(enc), seconds)
+        hard = [cube for cube, answer in results if answer is None]
+        if hard:
+            refined = _solve_pieces(enc.cnf, [c for cube in hard for c in goal_cubes(enc, cube)], seconds)
+            by_tool: dict[tuple[int, ...], list[tuple[tuple[int, ...], Answer | None]]] = {}
+            for cube, answer in refined:
+                by_tool.setdefault(next(h for h in hard if cube[: len(h)] == h), []).append((cube, answer))
+            results = [p for cube, answer in results for p in (by_tool.get(cube) or [(cube, answer)])]
+        proofs = [a for _, a in results if a is not None and a.kind is AnswerKind.LRAT]
+        biggest = max((len(a.payload) for a in proofs), default=0)
+        solved = time.perf_counter()
+        outcome, _ = join(enc.cnf, results, _parallel_check(enc.cnf, results))
+    except SandboxUnavailable as e:
+        return Certified(
+            "unknown",
+            False,
+            not_started("solver or proof checker", e),
+            enc.cnf.num_vars,
+            len(enc.cnf.clauses),
+            whole.solve_seconds + time.perf_counter() - started,
+            0.0,
+            tools_started=False,
+        )
     done = time.perf_counter()
     reason = (
         f"{len(results)} pieces: every piece's proof verified and the pieces cover every case"

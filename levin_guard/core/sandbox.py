@@ -1,6 +1,8 @@
 # Copied from Levin's engine (certus/verify/sandbox.py, Mattboss10/Bittensor-Subnet-Project at
-# 2da403c, MIT). Keep in step with upstream; local changes are marked LEVIN-GUARD.
-"""Run a pinned external binary on untrusted input under hard resource limits (Linux).
+# 2da403c, MIT), with upstream's start-up marker from its pull request #21 (merged 2026-12-07).
+# Keep in step with upstream; local changes are marked LEVIN-GUARD.
+"""Run a pinned external binary on untrusted input under hard resource limits (Linux;
+macOS without the jail and the address-space limit, see "On macOS" below).
 
 Each run gets:
 
@@ -29,6 +31,18 @@ Exit status: bubblewrap reports a child killed by signal N as exit code 128 + N,
 shells do. So that jailed and unjailed runs read the same, every run maps exit codes
 129-192 to "killed by signal 1-64" (a negative returncode). None of the pinned tools
 exits with such a code on its own. Uses preexec_fn, so call it from a single thread.
+
+A sandbox that never started is not a result. When the jail fails before the tool runs
+(upstream found it on testnet, 2026-11-26: under load bwrap could not create a user
+namespace, and an honest proof was scored as invalid), or the process cannot be created at
+all, run_sandboxed raises SandboxUnavailable instead of returning: the tool never saw the
+input, so callers report "unknown", never a verdict on the input.
+
+On macOS (LEVIN-GUARD): there is no bubblewrap, so runs are not jailed, and no pidfd, so the
+exit is awaited with Popen.wait (see _ExitWatch). The address-space limit is left out:
+Darwin's setrlimit has been reported to refuse it on Apple silicon (EINVAL; RLIMIT_RSS is
+the same limit there), which would stop every run before it starts. cake_lpr is still held
+to its own heap and stack sizes (lrat.py), and every tool to the CPU and wall-clock limits.
 """
 
 import contextlib
@@ -39,6 +53,7 @@ import select
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -90,6 +105,13 @@ JailMode = Literal["off", "auto", "require"]
 HIDDEN_DIRS = ("/home", "/root", "/tmp", "/var/tmp", "/run")
 
 
+class SandboxUnavailable(RuntimeError):
+    """The sandbox did not start, so the tool never ran: a fault of this machine (found on
+    testnet 2026-11-26: under heavy load bwrap failed with "unshare user ns: No space left on
+    device"), never a verdict on the input. Callers must not read it as one: levin-guard
+    reports "unknown" with this message as the reason."""
+
+
 class JailUnavailable(RuntimeError):
     """CERTUS_JAIL=require, but bubblewrap is missing or does not work here."""
 
@@ -104,8 +126,12 @@ def jail_mode() -> JailMode:
     return _MODES[mode]
 
 
-def jail_argv(bwrap: str, argv: Sequence[str], work: Path) -> list[str]:
-    """`argv` wrapped in bubblewrap: see the module docstring."""
+def jail_argv(
+    bwrap: str, argv: Sequence[str], work: Path, started_fd: int | None = None
+) -> list[str]:
+    """`argv` wrapped in bubblewrap: see the module docstring. With `started_fd`, a shell
+    inside the jail writes one byte to that descriptor and then execs the tool: the byte
+    proves the jail started, before the tool has read any input (so no input can fake it)."""
     mounts = ["--ro-bind", "/", "/"]
     for hidden in HIDDEN_DIRS:
         if Path(hidden).is_dir() and not Path(hidden).is_symlink():
@@ -120,7 +146,11 @@ def jail_argv(bwrap: str, argv: Sequence[str], work: Path) -> list[str]:
     flags = ["--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL"]
     # bwrap always exports PWD; env (which execs the tool in place) drops it again.
     env = shutil.which("env") or "/usr/bin/env"
-    return [bwrap, *flags, *mounts, "--chdir", str(work), "--", env, "-u", "PWD", *argv]
+    inner = [env, "-u", "PWD", *argv]
+    if started_fd is not None:
+        sh = shutil.which("sh") or "/bin/sh"
+        inner = [sh, "-c", f'printf 1 > /proc/self/fd/{started_fd} && exec "$@"', "sh", *inner]
+    return [bwrap, *flags, *mounts, "--chdir", str(work), "--", *inner]
 
 
 def _signal_status(returncode: int) -> int:
@@ -153,10 +183,14 @@ def _jail_for(limits: SandboxLimits, mode: JailMode) -> str | None:
 
 
 def _apply_limits(limits: SandboxLimits) -> Callable[[], None]:
+    # LEVIN-GUARD: no address-space limit on macOS (module docstring, "On macOS").
+    address_space = sys.platform != "darwin"
+
     def apply() -> None:
         cpu = max(1, limits.cpu_seconds)
         resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
-        resource.setrlimit(resource.RLIMIT_AS, (limits.memory_bytes, limits.memory_bytes))
+        if address_space:
+            resource.setrlimit(resource.RLIMIT_AS, (limits.memory_bytes, limits.memory_bytes))
         resource.setrlimit(resource.RLIMIT_FSIZE, (limits.file_bytes, limits.file_bytes))
         resource.setrlimit(resource.RLIMIT_NOFILE, (limits.open_files, limits.open_files))
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -164,9 +198,34 @@ def _apply_limits(limits: SandboxLimits) -> Callable[[], None]:
     return apply
 
 
-def _exited(pidfd: int, seconds: float) -> bool:
-    ready, _, _ = select.select([pidfd], [], [], seconds)
-    return bool(ready)
+class _ExitWatch:
+    """Waits for the child's exit. LEVIN-GUARD: upstream uses a pidfd, which exists only on
+    Linux; elsewhere (macOS) this falls back to Popen.wait.
+
+    With a pidfd the child stays unreaped until its group is killed, so its pid, and so the
+    group id, cannot be reused in between. Popen.wait reaps the leader first; the group id
+    still cannot be reused while any process of the group lives (POSIX), which is what the
+    later killpg is for, so the remaining window is only a group that has already emptied."""
+
+    def __init__(self, proc: subprocess.Popen[bytes]) -> None:
+        self._proc = proc
+        self._pidfd = os.pidfd_open(proc.pid) if hasattr(os, "pidfd_open") else None
+
+    def wait(self, seconds: float) -> bool:
+        """True if the child exited within `seconds`."""
+        if self._pidfd is not None:
+            ready, _, _ = select.select([self._pidfd], [], [], seconds)
+            return bool(ready)
+        try:
+            self._proc.wait(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            return False
+        return True
+
+    def close(self) -> None:
+        if self._pidfd is not None:
+            os.close(self._pidfd)
+            self._pidfd = None
 
 
 def run_sandboxed(
@@ -189,30 +248,40 @@ def run_sandboxed(
             (work / name).write_bytes(data)
         out_path, err_path = work / ".stdout", work / ".stderr"
         command = [str(a) for a in argv]
+        started_r, started_w = os.pipe() if bwrap is not None else (-1, -1)
         if bwrap is not None:
-            command = jail_argv(bwrap, command, work)
+            command = jail_argv(bwrap, command, work, started_w)
         with out_path.open("wb") as out, err_path.open("wb") as err:
-            proc = subprocess.Popen(
-                command,
-                cwd=work,
-                env={"LC_ALL": "C"},
-                stdin=subprocess.DEVNULL,
-                stdout=out,
-                stderr=err,
-                start_new_session=True,
-                preexec_fn=_apply_limits(limits),
-            )
-            # Wait on a pidfd so the child stays unreaped until the group is killed:
-            # its pid, and so the group id, cannot be reused in between.
-            pidfd = os.pidfd_open(proc.pid)
             try:
-                finished = _exited(pidfd, limits.wall_seconds)
+                proc = subprocess.Popen(
+                    command,
+                    cwd=work,
+                    env={"LC_ALL": "C"},
+                    stdin=subprocess.DEVNULL,
+                    stdout=out,
+                    stderr=err,
+                    start_new_session=True,
+                    preexec_fn=_apply_limits(limits),
+                    pass_fds=(started_w,) if bwrap is not None else (),
+                )
+            except (OSError, subprocess.SubprocessError) as e:
+                # LEVIN-GUARD: the process was never created (the limits could not be set,
+                # or the program could not be run): no result, so not a verdict either.
+                if bwrap is not None:
+                    os.close(started_r)
+                raise SandboxUnavailable(f"could not start {Path(command[0]).name}: {e}") from e
+            finally:
+                if bwrap is not None:
+                    os.close(started_w)
+            watch = _ExitWatch(proc)
+            try:
+                finished = watch.wait(limits.wall_seconds)
                 if not finished and limits.term_grace_seconds > 0:
                     with contextlib.suppress(ProcessLookupError):
                         os.killpg(proc.pid, signal.SIGTERM)
-                    _exited(pidfd, limits.term_grace_seconds)
+                    watch.wait(limits.term_grace_seconds)
             finally:
-                os.close(pidfd)
+                watch.close()
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(proc.pid, signal.SIGKILL)  # also stops grandchildren
             proc.wait()
@@ -222,6 +291,15 @@ def run_sandboxed(
             with path.open("rb") as f:
                 return f.read(limits.file_bytes)
 
+        if bwrap is not None:
+            try:
+                started = os.read(started_r, 1) == b"1"
+            finally:
+                os.close(started_r)
+            if not started:
+                first = read(err_path).splitlines()[:1]
+                detail = first[0].decode("utf-8", "replace")[:200] if first else "no output"
+                raise SandboxUnavailable(f"the jail did not start: {detail}")
         written = {name: read(work / name) for name in outputs if (work / name).is_file()}
         returncode = _signal_status(proc.returncode)
         return RunResult(returncode, read(out_path), read(err_path), timed_out, written)

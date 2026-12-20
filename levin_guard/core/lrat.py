@@ -94,7 +94,8 @@ def check_lrat(
     limits: LratLimits = DEFAULT_LRAT_LIMITS,
     checker: Path | None = None,
 ) -> Verdict:
-    """Verify that `proof` refutes `cnf`. Never raises on bad proofs."""
+    """Verify that `proof` refutes `cnf`. Never raises on bad proofs. Raises
+    SandboxUnavailable when the jail itself could not start: that is not a verdict."""
     if len(proof) > limits.max_proof_bytes:
         reason = f"proof is {len(proof)} bytes; cap is {limits.max_proof_bytes}"
         return Verdict(False, reason, resource_limited=True)
