@@ -1,0 +1,1 @@
+{"after": {"emails_sent": 0}, "allowed": true, "args": {}, "before": {"emails_sent": 0}, "hash": "fb04483649e4f8d49c7d3599213a8c2053a2e6c8bb4dd8edc5e5f18e3d82c610", "policy": "48a0238a9c7295da2db2d58cfe3076009c5bd391b74ec4941dad98a19c6c48df", "prev": "0000000000000000000000000000000000000000000000000000000000000000", "reason": "allowed", "seq": 0, "tool": "get_unread_emails"}

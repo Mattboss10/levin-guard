@@ -1,0 +1,1 @@
+{"after": {"emails_sent": 0}, "allowed": true, "args": {}, "before": {"emails_sent": 0}, "hash": "6b86e7eb865ab8fe22c7f55d6128d939d69d0136002db9aeb4846ba5e9961b5f", "policy": "48a0238a9c7295da2db2d58cfe3076009c5bd391b74ec4941dad98a19c6c48df", "prev": "0000000000000000000000000000000000000000000000000000000000000000", "reason": "allowed", "seq": 0, "tool": "list_files"}

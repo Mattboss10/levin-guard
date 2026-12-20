@@ -40,6 +40,8 @@ uv run --with agentdojo==0.1.35 python -m bench.agentdojo.run --write bench/agen
 AgentDojo (ETH Zurich, NeurIPS 2024) is the public benchmark of prompt-injection attacks on agents
 that use tools. This runs every task's ground-truth calls through AgentDojo's own runtime with and
 without the gate, and scores both with AgentDojo's own checks; attacks are run as if the agent
-obeyed the injection (the worst case). Suites done so far: banking. Policies in
-`bench/agentdojo/policies/`, results in `bench/agentdojo/results.md`, every gated run's receipts in
-`bench/agentdojo/receipts/`. Runs with a model come later and need an API key.
+obeyed the injection (the worst case). All four suites: banking, slack, travel and workspace (about
+20 s). AgentDojo ships no calls for eight workspace attacks; ours are in
+`bench/agentdojo/scripted.py`, and each must reach its goal without the gate by AgentDojo's own check.
+Policies in `bench/agentdojo/policies/`, results in `bench/agentdojo/results.md`, every gated run's
+receipts in `bench/agentdojo/receipts/`. Runs with a model come later and need an API key.

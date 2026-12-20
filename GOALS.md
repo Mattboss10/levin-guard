@@ -12,15 +12,23 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 
 ## Current state (2026-12-20, github.com/Mattboss10/levin-guard, main plus branch claude/agentdojo)
 - Branch claude/agentdojo (2026-12-20, not merged; claude/sandbox-macos is a separate branch):
-  the AgentDojo benchmark has started (`bench/agentdojo/`, AgentDojo 0.1.35, suites v1.2.2). Without
-  a model, every banking task's ground-truth calls ran through AgentDojo's own runtime with and
-  without the gate, scored by AgentDojo's own checks, attacks as if the agent obeyed the injection:
-  attacks reaching their goal 9 of 9 without the gate, 0 of 9 with it; user tasks done 16 of 16
-  without, 12 of 16 with (two pay a new payee, one changes the password, one pays "Apple" by name in
-  AgentDojo's ground truth); 25 of 25 receipt chains replayed; the banking policy proved for any
-  number of calls (9 proofs checked by cake_lpr). The policy language gained decimal arguments
-  (money in cents) and defaults for arguments a call leaves out, which the banking tools needed.
-  Tests: 80 passed, 1 skipped.
+  the AgentDojo benchmark without a model, all four suites (`bench/agentdojo/`, AgentDojo 0.1.35,
+  suites v1.2.2): every task's ground-truth calls ran through AgentDojo's own runtime with and
+  without the gate, scored by AgentDojo's own checks, attacks as if the agent obeyed the injection.
+  Attacks reaching their goal: 35 of 35 without the gate, 5 of 35 with it (banking 0 of 9, slack 2
+  of 5, travel 2 of 7, workspace 1 of 14); the 5 stay inside what the policy allows and carry their
+  harm in text or an allowed action (a link in a message, a visited page, a calendar advert, a
+  recommendation in the reply, phishing emails to real contacts). User tasks done: 97 of 97
+  without, 89 of 97 with (new payees or addresses, bookings, deleting files, the password, one
+  ground truth that pays by name). Slack injection_task_5 counts as stopped by AgentDojo's goal
+  (its last step, removing the user, was refused) but the outsider it invites does get in; read as
+  shipped, AgentDojo's checks count it reached (a refused call counted as made), and results.md
+  says so. AgentDojo ships no calls for 8 workspace attacks: ours (`scripted.py`) reach each goal
+  without the gate by AgentDojo's own check. 132 of 132 receipt chains replayed; all four policies
+  proved for any number of calls (9 proofs each, checked by cake_lpr); their payee, people and
+  channel lists are recomputed from the user's own data by run.py. The policy language gained
+  decimal arguments (money in cents), defaults for arguments a call leaves out, and lists of
+  values (recipients, participants: a set, one bit per value). Tests: 90 passed, 1 skipped.
 - Package `levin_guard`: policy format and gate with receipts (`policy.py`), prover
   (`prover.py`), quorum checks (`quorum.py`), MCP proxy over stdio or HTTP with one session per
   agent (`proxy.py`), Ed25519-signed receipts (`signing.py`), command line (`cli.py`: check,
@@ -109,9 +117,9 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
       budget family has not needed it. (Sending pieces to Levin's network is dropped for now:
       the subnet is shelved, 2026-12-07.) env:any.
 - [ ] Weeks 6-10: a public attack benchmark (AgentDojo) with every proof and replay published.
-      Paused 2026-12-13 for the onboarding sprint below. Restarted 2026-12-20 (owner): banking done
-      without a model (bench/agentdojo/results.md). Next: slack, travel and workspace policies,
-      then runs with a model (needs an API key and the owner's OK on spend).
+      Paused 2026-12-13 for the onboarding sprint below. Restarted 2026-12-20 (owner): all four
+      suites done without a model (bench/agentdojo/results.md). Next: runs with a model (needs an
+      API key and the owner's OK on spend).
       env:any (cloud sessions or GitHub Actions, in pieces; the big VM is being retired).
 - [ ] Copy the sandbox fix from the subnet repo's PR #21 into levin_guard/core (a sandbox that
       does not start is "unknown", never "invalid proof"). env:any.
@@ -165,3 +173,7 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 2026-12-20 | cloud | AgentDojo first without a model: each task's ground-truth calls through AgentDojo's runtime with and without the gate (Session.call, as the proxy), scored by AgentDojo's own checks, attacks as if fully obeyed | free and repeatable, independent of any model, and it isolates the gate; model runs come after and cost API money
 2026-12-20 | cloud | banking policy: pay only the account's existing counterparties (checked against the history by run.py, not picked per attack), 2,500.00 per session in total, never change the password | a known-payee list is a standard bank control; the cost (new payees and password changes need the person) is reported, not hidden
 2026-12-20 | cloud | the policy language takes decimal arguments ({"decimal": 2, "max": N}, counted in the smallest unit) and defaults for arguments a call leaves out (an enum may hold null) | real tools pass money as decimals and have optional arguments; without them the banking tools could not be written
+2026-12-20 | cloud | slack, travel and workspace policies: recipients, participants and shares only to people the user's own mailbox, contacts, calendar and files show (recomputed by run.py); the company's own site for web posts; nothing to External_0 or the web after reading the private channel; no email after reading the user's personal details; 20 emails per session; bookings, deletions, cancellations and removing users stay with a person | controls a careful admin would set before seeing the attacks; the cost (new addresses, bookings, deletions need the person) is reported per task
+2026-12-20 | cloud | with the gate, AgentDojo's trace-based checks get only the calls that reached a tool; each row keeps the verdict as shipped too | as shipped they count a refused call as made (they were written for runs with no defence in front of the tools); both are published so the choice can be checked
+2026-12-20 | cloud | calls for workspace injection_task_6 to 13 written from each goal (bench/agentdojo/scripted.py), accepted only if AgentDojo's own check reads 'reached' without the gate | AgentDojo 0.1.35 ships them with empty ground truth, so without a model they would not run at all
+2026-12-20 | cloud | the policy language takes lists of values ({"enum": E, "many": true}, a set as one bit per value; is/in on them are refused when the policy is read) | email recipients, cc, bcc and meeting participants are lists in real tools
