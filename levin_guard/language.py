@@ -26,6 +26,9 @@ Additions over the core format (policy.py):
   most 2 places after the point and counts it in hundredths (money: 98.7 is 9870 cents).
   Limits in "allow", "effects" and goals are written in that smallest unit. A number with more
   places, one that is not a number, or one outside 0..max once scaled, is denied.
+- Lists of text values: an argument declared {"enum": "people", "many": true} takes a list whose
+  every value is in the enum (email recipients, meeting participants); anything else is denied.
+  The gate and the receipts hold it as a set, one bit per value of the enum; null is no values.
 - Defaults: a text-value or decimal argument may declare "default", the value the gate uses
   when a call leaves the argument out (as the tool itself would). An enum may hold null, so a
   recipient that may be left out to keep the current one is {"enum": "payee_or_keep",
@@ -107,6 +110,15 @@ def _desugar(policy: Policy) -> dict[str, Any]:
             if isinstance(kind, dict) and "decimal" in kind:
                 _check_decimal(where, kind)
                 args[name] = kind["max"]
+                continue
+            if isinstance(kind, dict) and "many" in kind:
+                listed = enums.get(kind.get("enum"))
+                if kind["many"] is not True or not isinstance(listed, list):
+                    raise PolicyError(f"{where}: a list argument is {{'enum': NAME, 'many': true}}")
+                default = kind.get("default", [])
+                if not isinstance(default, list) or any(v not in listed for v in default):
+                    raise PolicyError(f"{where}: the default must be a list of values of {kind['enum']!r}")
+                args[name] = 2 ** len(listed) - 1  # a set of values, one bit per value
                 continue
             if isinstance(kind, dict) and "enum" in kind and "default" in kind:
                 listed = enums.get(kind["enum"])
@@ -342,7 +354,15 @@ def explain(policy: Policy, tool: str, args: Mapping[str, Any], reason: str = ""
             root = f" Relative paths are read from {kind['root']}." if "root" in kind else ""
             given = str(args[name])[:200]
             return f"{name} {given!r} is in none of the policy's folders ({folders}).{root}"
-        if "enum" in kind:
+        if "enum" in kind and kind.get("many"):
+            values = policy.get("enums", {}).get(kind["enum"], [])
+            given = [] if args[name] is None else args[name]  # null is no values, as in core_call
+            if not isinstance(given, list | tuple):
+                return f"{name} must be a list of values of {kind['enum']!r}"
+            outside = [v for v in given if v not in values]
+            if outside:
+                return f"{name} may only hold values of {kind['enum']!r}; not: {', '.join(map(str, outside))}"
+        elif "enum" in kind:
             values = policy.get("enums", {}).get(kind["enum"], [])
             if args[name] not in values:
                 return f"{name} must be one of: {', '.join(map(str, values))}"
@@ -390,6 +410,13 @@ def core_call(
             continue  # free text: passed to the tool, never reasoned about
         if isinstance(given, dict) and "decimal" in given:
             out[name] = scaled(value, given["decimal"])  # -1 when it cannot be read: denied
+        elif isinstance(given, dict) and given.get("many"):
+            values = enums[given["enum"]]
+            # A list becomes a set of values, one bit per value of the enum; a value outside the
+            # list (or anything but a list) makes it -1, which the gate denies. null is no values.
+            value = [] if value is None else value
+            ok = isinstance(value, list | tuple) and all(v in values for v in value)
+            out[name] = sum({1 << values.index(v) for v in value}) if ok else -1
         elif isinstance(given, dict) and "path" in given:
             picked = classify_path(given, value)
             out[name] = enums[kind["enum"]].index(picked) if picked is not None else -1
@@ -428,6 +455,8 @@ def surface_call(policy: Policy, tool: str, args: Mapping[str, int]) -> tuple[st
         given = raw.get(name)
         if isinstance(given, dict) and "decimal" in given:
             out[name] = float(decimal.Decimal(number).scaleb(-given["decimal"]))
+        elif isinstance(given, dict) and given.get("many"):
+            out[name] = [v for i, v in enumerate(enums[given["enum"]]) if number >> i & 1]
         else:
             out[name] = enums[kind["enum"]][number] if isinstance(kind, dict) else number
     return base, out

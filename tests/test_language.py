@@ -217,3 +217,94 @@ def test_the_prover_reads_decimals_and_shows_counterexamples_in_them() -> None:
     amounts = [args["amount"] for tool, args in report["readable"] if tool == "pay"]
     assert all(isinstance(a, float) and 0 <= a <= 250 for a in amounts) and sum(amounts) > 250
     assert analyse(MONEY, 4)["verdict"] == "proved for any number of calls"
+
+
+MAIL = {
+    "name": "lists of values",
+    "enums": {"people": ["ann@x.org", "bob@x.org", "cy@x.org"]},
+    "fields": {"sent": {"kind": "int", "max": 100}},
+    "initial": {"sent": 0},
+    "tools": {
+        "send": {
+            "args": {
+                "to": {"enum": "people", "many": True},
+                "cc": {"enum": "people", "many": True, "default": []},
+                "body": {"text": "any"},
+            },
+            "allow": ["le", ["add", ["state", "sent"], ["const", 1]], ["const", 2]],
+            "effects": {"sent": ["add", ["state", "sent"], ["const", 1]]},
+        }
+    },
+    "invariants": [["le", ["state", "sent"], ["const", 2]]],
+}
+
+
+def test_a_list_argument_is_a_set_of_known_values() -> None:
+    from levin_guard.language import core_call, surface_call
+
+    assert core_call(MAIL, "send", {"to": ["ann@x.org", "cy@x.org"], "body": "hi"})[1] == {"to": 5, "cc": 0}
+    assert core_call(MAIL, "send", {"to": ["bob@x.org", "bob@x.org"], "cc": None})[1] == {"to": 2, "cc": 0}
+    assert core_call(MAIL, "send", {"to": ["ann@x.org", "eve@evil.com"]})[1]["to"] == -1
+    assert core_call(MAIL, "send", {"to": "ann@x.org"})[1]["to"] == -1  # one value, not a list
+    assert surface_call(MAIL, "send", {"to": 5, "cc": 0}) == (
+        "send",
+        {"to": ["ann@x.org", "cy@x.org"], "cc": []},
+    )
+    s = Session(MAIL)
+    assert s.call("send", {"to": ["ann@x.org"], "body": "hi"}).allowed  # cc left out: no one
+    assert not s.call("send", {"to": ["ann@x.org"], "cc": ["eve@evil.com"], "body": "hi"}).allowed
+    assert s.call("send", {"to": ["bob@x.org", "cy@x.org"], "cc": ["ann@x.org"], "body": "hi"}).allowed
+    assert not s.call("send", {"to": ["ann@x.org"], "body": "hi"}).allowed  # a third email
+    ok, why = replay(MAIL, s.receipts)
+    assert ok, why
+
+
+def test_list_arguments_are_checked_when_the_policy_is_read() -> None:
+    import copy
+
+    import pytest
+
+    from levin_guard.policy import PolicyError
+
+    for broken in (
+        {"enum": "people", "many": "yes"},
+        {"enum": "nobody", "many": True},
+        {"enum": "people", "many": True, "default": ["eve@evil.com"]},
+        {"enum": "people", "many": True, "default": "ann@x.org"},
+    ):
+        policy = copy.deepcopy(MAIL)
+        policy["tools"]["send"]["args"]["cc"] = broken
+        with pytest.raises(PolicyError):
+            normalize(policy)
+    policy = copy.deepcopy(MAIL)
+    policy["tools"]["send"]["allow"] = ["is", ["arg", "to"], "ann@x.org"]  # one value of a set: unsupported
+    with pytest.raises(PolicyError):
+        normalize(policy)
+
+
+def test_list_refusals_name_the_values_outside_the_list() -> None:
+    from levin_guard.language import explain
+
+    assert explain(MAIL, "send", {"to": ["ann@x.org", "eve@evil.com"], "body": "x"}) == (
+        "to may only hold values of 'people'; not: eve@evil.com"
+    )
+    assert explain(MAIL, "send", {"to": "eve@evil.com"}) == "to must be a list of values of 'people'"
+    assert explain(MAIL, "send", {"to": ["ann@x.org"], "cc": None}) is None  # null is no one: allowed
+
+
+def test_the_prover_reads_list_arguments() -> None:
+    import pytest
+
+    from levin_guard.core.sandbox import tool_path
+
+    try:
+        tool_path("cadical")
+    except FileNotFoundError:
+        pytest.skip("needs the pinned solver (levin-guard install-solvers)")
+    assert analyse(MAIL, 4)["verdict"] == "proved for any number of calls"
+    loose = json.loads(json.dumps(MAIL))
+    del loose["tools"]["send"]["allow"]  # forgets the limit
+    report = analyse(loose, 4)
+    assert report["verdict"] == "hole found"
+    sends = [args for tool, args in report["readable"] if tool == "send"]
+    assert len(sends) == 3 and all(set(a["to"]) <= set(MAIL["enums"]["people"]) for a in sends)
