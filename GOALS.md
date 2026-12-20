@@ -18,9 +18,12 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
   Upstream's start-up marker (Levin's pull request #21) is copied in. The macOS route: no
   address-space limit on Darwin (its setrlimit can refuse it), Popen.wait where there is no pidfd,
   `shasum` where there is no `sha256sum`, no GNU `-z` linker flag; install hints name the Xcode
-  tools. Tests: 79 passed, 3 skipped on Linux (the 2 jail tests need bubblewrap). cake_lpr's
-  assembly assembles for both Mac targets (clang, here); the build and `check` on a real Mac are
-  the new CI job's to show (macos-latest, macos-15-intel), not run yet.
+  tools. Tests: 79 passed, 3 skipped on Linux (the 2 jail tests need bubblewrap). Verified on
+  GitHub's Mac runners at cea22d2 (CI job `macos`): on Apple silicon (macOS 26) and Intel
+  (macOS 15) the pinned CaDiCaL and cake_lpr build, 79 tests pass (3 skipped), and `check` finds
+  the k8s-autonomy-v1 hole (replay confirmed) and proves v2 (9 proofs checked by cake_lpr). The
+  README now says Linux and macOS; pip users on a Mac need the next release (0.1.1's wheel
+  carries the old build script).
 - Package `levin_guard`: policy format and gate with receipts (`policy.py`), prover
   (`prover.py`), quorum checks (`quorum.py`), MCP proxy over stdio or HTTP with one session per
   agent (`proxy.py`), Ed25519-signed receipts (`signing.py`), command line (`cli.py`: check,
@@ -132,11 +135,11 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - [x] Release 0.1.1 (owner, 2026-12-15), after claude/gtm-positioning was merged with the fix
       for the publish workflow's `uv build`. Verified by installing from PyPI in a clean
       environment.
-- [ ] Onboarding, next: a macOS route for `check` (the solver build uses Linux-only linker flags).
+- [x] Onboarding, next: a macOS route for `check` (the solver build uses Linux-only linker flags).
       The recorded demo is done: the README links the 60-second video (2026-12-13).
-      Built 2026-12-20 on branch claude/sandbox-macos; exit: the CI job `macos` green on Apple
+      Done 2026-12-20 on branch claude/sandbox-macos: the CI job `macos` is green on Apple
       silicon and Intel (install-solvers, the tests, `check` finds the k8s-autonomy-v1 hole and
-      proves v2). Then the README's platform line changes.
+      proves v2); the README's platform line changed. Reaches pip users with the next release.
 
 ## Open questions for the owner
 - None open. (The name is decided: see the decision log, 2026-12-15.)

@@ -50,4 +50,4 @@ levin-guard does not replace the others:
 - You write the goals. The prover checks them; it does not guess what they should be.
 - Proof time grows with policy size: about 17 seconds for a budget with 16 departments, about 30
   for 32 (`bench/results.md`).
-- The solver build is Linux-only for now (Windows: WSL). The gate itself is plain Python.
+- The solver builds on Linux and macOS (Windows: WSL). The gate itself is plain Python.

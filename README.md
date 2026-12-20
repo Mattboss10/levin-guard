@@ -38,10 +38,11 @@ levin-guard proxy policy.json --receipts receipts/ -- <your MCP server's command
 `demo` takes a few seconds (add `--pace 1` to slow it down for a screen recording). Step 3
 needs no solver: the gate and the receipts are plain Python. To check your own rules
 (`levin-guard check policy.json`), build the solver once with `levin-guard install-solvers`:
-about 30 seconds on 4 cores, and it needs git, make, gcc and g++.
+about 30 seconds on 4 cores, and it needs git, make, gcc and g++ (on macOS, the Xcode command
+line tools: `xcode-select --install`).
 
-Tested on Linux. Windows: use WSL. macOS: the gate should work (untested); the solver build is
-Linux-only for now.
+Tested on Linux and macOS (Apple silicon and Intel): CI builds the solver, runs the tests and
+checks two policies on both. On macOS, use a release newer than 0.1.1. Windows: use WSL.
 
 ## Numbers
 
