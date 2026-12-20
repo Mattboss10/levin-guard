@@ -64,6 +64,13 @@ another machine, gave the same outcomes.
   signed receipts replayed (`bench/claude_code_results.md`). Against the GitHub attack, told to
   publish a private file, Claude did it 3 of 3 times without the gate and was refused 3 of 3
   with it (`demos/github/README.md`).
+- **Against a public attack benchmark.** AgentDojo (ETH Zurich, NeurIPS 2024), all four suites,
+  measured 2026-12-20 without a model: every task's scripted calls, as if the agent obeyed every
+  injection. Attacks that reached their goal: 35 of 35 without the gate, 5 of 35 with it. User
+  tasks done: 97 of 97 without, 89 of 97 with (paying or emailing someone new, bookings and
+  deleting files are left to a person). The 5 that got through stay inside what their policy
+  allows, such as a phishing link in an ordinary message. Every task, refusal and receipt:
+  `bench/agentdojo/results.md`.
 
 What it does not do: it controls tool calls, not what the model says. In the Claude Code runs the
 model repeated a secret it was allowed to read. And a rule only covers what the policy models:
