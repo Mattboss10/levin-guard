@@ -21,6 +21,31 @@ jobs:
       - run: uv run mypy -p levin_guard
       - run: uv run pytest -q
 
+  macos:
+    # The macOS route: the pinned solver and checker build with the Xcode tools, the tests
+    # pass, and `check` gives the same answers as on Linux. macos-latest is Apple silicon;
+    # macos-15-intel is GitHub's Intel image (Kani's own CI uses the same label).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Pinned solver and proof checker
+        run: tools/install_solvers.sh cadical cake_lpr
+      - run: uv sync --extra dev
+      - run: uv run pytest -q
+      - name: check finds the hole (exit 1) and proves the fix (exit 0)
+        shell: bash
+        run: |
+          set +e
+          uv run levin-guard check examples/k8s-autonomy-v1.json; hole=$?
+          set -e
+          test "$hole" = 1
+          uv run levin-guard check examples/k8s-autonomy-v2.json
+
   action:
     # The action itself, as a user's workflow runs it: green on the fixed policies, red on a
     # policy with a hole.

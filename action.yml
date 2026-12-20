@@ -16,7 +16,8 @@ runs:
   steps:
     - id: pins
       shell: bash
-      run: echo "lock=$(sha256sum "$GITHUB_ACTION_PATH/tools/versions.lock" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      # shasum, not sha256sum: macOS runners have only the former; the digest is the same.
+      run: echo "lock=$(shasum -a 256 "$GITHUB_ACTION_PATH/tools/versions.lock" | cut -c1-16)" >> "$GITHUB_OUTPUT"
     - name: Cache the pinned solver and proof checker
       uses: actions/cache@v4
       with:

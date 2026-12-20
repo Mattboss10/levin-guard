@@ -8,7 +8,8 @@ levin-guard replay POLICY.json RECEIPTS.jsonl
     Recheck every decision in a receipt file. Exit 0 if all replay, 1 if not.
 levin-guard install-solvers
     Build the pinned solver (CaDiCaL) and proof checker (cake_lpr) that `check` uses, into
-    ~/.levin-guard-tools (or $LEVIN_TOOLS_DIR). Needs git, make, gcc and g++.
+    ~/.levin-guard-tools (or $LEVIN_TOOLS_DIR). Needs git, make, gcc and g++ (macOS: the
+    Xcode command line tools, `xcode-select --install`).
 levin-guard examples [NAME]
     List the sample policies, or print one (levin-guard examples files-v2 > policy.json).
 levin-guard demo [--pace 1] [--keep DIR]

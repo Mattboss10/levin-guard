@@ -10,7 +10,17 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - G3. Runs entirely on the user's machines; nothing leaves by default.
 - G4. Plugs into MCP first, then CI and A2A, without changing the agent or the tools.
 
-## Current state (2026-12-15, github.com/Mattboss10/levin-guard, main)
+## Current state (2026-12-20, github.com/Mattboss10/levin-guard, main plus branch claude/sandbox-macos)
+- Branch claude/sandbox-macos (2026-12-20, not merged): a solver or proof checker that cannot start
+  (a jail that fails, limits the system refuses, a program that cannot run) raises
+  `SandboxUnavailable`, and `check` reports "unknown" with "the proof checker could not start on
+  this machine, so nothing was decided"; before, the same case read "NOT CHECKED: proof rejected".
+  Upstream's start-up marker (Levin's pull request #21) is copied in. The macOS route: no
+  address-space limit on Darwin (its setrlimit can refuse it), Popen.wait where there is no pidfd,
+  `shasum` where there is no `sha256sum`, no GNU `-z` linker flag; install hints name the Xcode
+  tools. Tests: 79 passed, 3 skipped on Linux (the 2 jail tests need bubblewrap). cake_lpr's
+  assembly assembles for both Mac targets (clang, here); the build and `check` on a real Mac are
+  the new CI job's to show (macos-latest, macos-15-intel), not run yet.
 - Package `levin_guard`: policy format and gate with receipts (`policy.py`), prover
   (`prover.py`), quorum checks (`quorum.py`), MCP proxy over stdio or HTTP with one session per
   agent (`proxy.py`), Ed25519-signed receipts (`signing.py`), command line (`cli.py`: check,
@@ -101,8 +111,10 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - [ ] Weeks 6-10: a public attack benchmark (AgentDojo) with every proof and replay published.
       Paused 2026-12-13 for the onboarding sprint below.
       env:any (cloud sessions or GitHub Actions, in pieces; the big VM is being retired).
-- [ ] Copy the sandbox fix from the subnet repo's PR #21 into levin_guard/core (a sandbox that
-      does not start is "unknown", never "invalid proof"). env:any.
+- [x] Copy the sandbox fix from the subnet repo's PR #21 into levin_guard/core (a sandbox that
+      does not start is "unknown", never "invalid proof"). env:any. Done 2026-12-20 on branch
+      claude/sandbox-macos (tests/test_sandbox_start.py), extended to processes that cannot be
+      created.
 - [ ] Listing: MCP registry and GitHub Marketplace.
       Done 2026-12-07: v0.1.0 released by the owner and listed on GitHub Marketplace; the
       release published levin-guard 0.1.0 to PyPI by trusted publishing (installed from PyPI
@@ -122,6 +134,9 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
       environment.
 - [ ] Onboarding, next: a macOS route for `check` (the solver build uses Linux-only linker flags).
       The recorded demo is done: the README links the 60-second video (2026-12-13).
+      Built 2026-12-20 on branch claude/sandbox-macos; exit: the CI job `macos` green on Apple
+      silicon and Intel (install-solvers, the tests, `check` finds the k8s-autonomy-v1 hole and
+      proves v2). Then the README's platform line changes.
 
 ## Open questions for the owner
 - None open. (The name is decided: see the decision log, 2026-12-15.)
@@ -149,3 +164,5 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 2026-12-15 | cloud | demo, proxy and keygen without the [mcp] extra print the install command | a first run should end in an instruction, not a traceback
 2026-12-15 | owner | keep the name levin-guard, spelled that way everywhere (GitHub, PyPI, posts) | a web search for it returned only motorcycle lever guards, so the name earns search presence only if every page uses it the same way
 2026-12-15 | owner | the README's first line: "Stop AI agents from chaining allowed tool calls into a leak." (picked, not tested with outside developers) | short, a change rather than a category, and in the words people search with; the GitHub About box keeps the longer descriptive sentence, which helps search
+2026-12-20 | cloud | a sandbox that does not start is "unknown" with that reason, never a rejected proof; upstream's jail start-up marker (Levin's pull request #21) copied in and extended to processes that cannot be created | G1: a "no" is a checked proof; a checker that never ran says nothing about the proof, and the old wording ("proof rejected") said it did
+2026-12-20 | cloud | macOS without the address-space limit (Darwin's setrlimit can refuse it on Apple silicon), with Popen.wait where there is no pidfd and shasum where there is no sha256sum; proven by a CI job on Apple silicon and Intel runners before the README claims it | the owner works on a Mac, and the README told Mac users the solver build was Linux-only

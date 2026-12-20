@@ -196,8 +196,8 @@ def _run(pace: float, work: Path, kept: bool) -> int:
     say("Step 1 of 3: check the rules before they go live", 1)
     if not _solvers_ready():
         say("  Skipped: the checker needs its solver, which is not installed yet.")
-        say("  Run `levin-guard install-solvers` (about a minute; needs git, make, gcc and g++), then run")
-        say("  this demo again. The rest of the demo does not need it.", 2)
+        say("  Run `levin-guard install-solvers` (about a minute; needs git, make and a C/C++ compiler),")
+        say("  then run this demo again. The rest of the demo does not need it.", 2)
     else:
         say("  github-v1's rules refuse comments and issues on the public repository after a private")
         say("  read. They forget pull requests and file pushes.", 1)
