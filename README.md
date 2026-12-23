@@ -42,7 +42,7 @@ about 30 seconds on 4 cores, and it needs git, make, gcc and g++ (on macOS, the 
 line tools: `xcode-select --install`).
 
 Tested on Linux and macOS (Apple silicon and Intel): CI builds the solver, runs the tests and
-checks two policies on both. On macOS, use a release newer than 0.1.1. Windows: use WSL.
+checks two policies on both. On macOS, use 0.1.2 or newer. Windows: use WSL.
 
 ## Numbers
 

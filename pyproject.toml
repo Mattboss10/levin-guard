@@ -1,6 +1,6 @@
 [project]
 name = "levin-guard"
-version = "0.1.1"
+version = "0.1.2"
 description = "A local gate for AI agents' MCP tool calls: finds multi-step loopholes before a policy goes live, blocks violating calls, and logs signed, replayable receipts"
 readme = "README.md"
 license = "MIT"
@@ -24,6 +24,7 @@ classifiers = [
   "Intended Audience :: Developers",
   "Intended Audience :: System Administrators",
   "License :: OSI Approved :: MIT License",
+  "Operating System :: MacOS",
   "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
