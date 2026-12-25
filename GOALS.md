@@ -11,14 +11,13 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - G4. Plugs into MCP first, then CI and A2A, without changing the agent or the tools.
 
 ## Current state (2026-12-25, github.com/Mattboss10/levin-guard: main)
-- On branch claude/guard-first-revenue (2026-12-25, not merged):
-  - 0.1.2 is on main (dabf8e7, CI green on Linux and both Mac runners) and not yet released: PyPI
-    and the GitHub releases are at 0.1.1. Built and installed from the wheel in an empty
-    environment: `examples`, `install-solvers`, `demo` and `check` work.
+- Released 0.1.2 (owner, 2026-12-25) from main at dabf8e7: the publish workflow passed, PyPI has
+  0.1.2, and `demo` runs from a PyPI install in an empty environment.
+- On branch claude/guard-first-revenue (pull request #1, 2026-12-25, not merged; version 0.1.3):
   - Fixed: `examples/github-v1/v2` did not count reading the private repository's *issues* as a
     private read, so v2's rules allowed issue_read(roadmap) -> create_pull_request(website) while
     its proof stood (the proof was right about a model that missed a read). The demo's story and
-    v1's hole are unchanged. The released 0.1.1 and main's 0.1.2 still carry the old examples.
+    v1's hole are unchanged. The released 0.1.1 and 0.1.2 carry the old examples; 0.1.3 fixes them.
   - Cedar (`bench/cedar/`): partly. 31 of AWS's 35 plain Cedar examples convert by program and agree
     with the real Cedar engine on 31,000 random calls; session goals added by hand give two holes
     that the real engine allows call by call, and two proved fixes. Two of AWS's 16 temporal
@@ -153,7 +152,8 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
       does not start is "unknown", never "invalid proof"). env:any. Done 2026-12-20 on branch
       claude/sandbox-macos (tests/test_sandbox_start.py), extended to processes that cannot be
       created.
-- [ ] Release 0.1.2 (owner: publishing the GitHub release uploads to PyPI).
+- [x] Release 0.1.2 (owner, 2026-12-25).
+- [ ] Release 0.1.3 with the corrected GitHub example, after pull request #1 is merged (owner).
 - [ ] Listing: MCP registry and GitHub Marketplace.
       Done 2026-12-07: v0.1.0 released by the owner and listed on GitHub Marketplace; the
       release published levin-guard 0.1.0 to PyPI by trusted publishing (installed from PyPI
