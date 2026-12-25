@@ -10,7 +10,22 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - G3. Runs entirely on the user's machines; nothing leaves by default.
 - G4. Plugs into MCP first, then CI and A2A, without changing the agent or the tools.
 
-## Current state (2026-12-20, github.com/Mattboss10/levin-guard: main)
+## Current state (2026-12-25, github.com/Mattboss10/levin-guard: main)
+- On branch claude/guard-first-revenue (2026-12-25, not merged):
+  - 0.1.2 is on main (dabf8e7, CI green on Linux and both Mac runners) and not yet released: PyPI
+    and the GitHub releases are at 0.1.1. Built and installed from the wheel in an empty
+    environment: `examples`, `install-solvers`, `demo` and `check` work.
+  - Fixed: `examples/github-v1/v2` did not count reading the private repository's *issues* as a
+    private read, so v2's rules allowed issue_read(roadmap) -> create_pull_request(website) while
+    its proof stood (the proof was right about a model that missed a read). The demo's story and
+    v1's hole are unchanged. The released 0.1.1 and main's 0.1.2 still carry the old examples.
+  - Cedar (`bench/cedar/`): partly. 31 of AWS's 35 plain Cedar examples convert by program and agree
+    with the real Cedar engine on 31,000 random calls; session goals added by hand give two holes
+    that the real engine allows call by call, and two proved fixes. Two of AWS's 16 temporal
+    (Dogwood) examples were converted by hand, not run on Dogwood's engine.
+  - `docs/sample-report.md` (a sample made from github-v1/v2; `bench/sample_report.py` repeats it)
+    and `docs/compare.md` (AgentCore, Dogwood, Tether and NOMOS, read at the source: Tether also
+    proves multi-step safety ahead of time, so levin-guard is not the only work that does).
 - Sandbox start and macOS (merged to main 2026-12-20): a solver or proof checker that cannot start
   (a jail that fails, limits the system refuses, a program that cannot run) raises
   `SandboxUnavailable`, and `check` reports "unknown" with "the proof checker could not start on
@@ -138,6 +153,7 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
       does not start is "unknown", never "invalid proof"). env:any. Done 2026-12-20 on branch
       claude/sandbox-macos (tests/test_sandbox_start.py), extended to processes that cannot be
       created.
+- [ ] Release 0.1.2 (owner: publishing the GitHub release uploads to PyPI).
 - [ ] Listing: MCP registry and GitHub Marketplace.
       Done 2026-12-07: v0.1.0 released by the owner and listed on GitHub Marketplace; the
       release published levin-guard 0.1.0 to PyPI by trusted publishing (installed from PyPI
@@ -200,3 +216,6 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 2026-12-20 | owner | merge claude/agentdojo into main (fast-forward); the branch stays | the results without a model are complete; links already shared point to the branch
 2026-12-20 | cloud | the README's Numbers section gains the AgentDojo result, with what got through and what is left to a person | the main page should carry the benchmark a reader asks about, with its limits next to it
 2026-12-20 | owner | merge claude/sandbox-macos into main (main merged into the branch first, CI green on Linux and both Mac runners, then main fast-forwarded) | the sandbox fix and the macOS route were done and tested; pip users on a Mac still need the next release
+2026-12-25 | cloud | reading a private repository's issues counts as a private read in examples/github-v1/v2, with a test | the shipped "proved" example let private issue text reach a public pull request; a proof only covers what the policy models
+2026-12-25 | cloud | the Cedar test compares every converted rule with the real Cedar engine and replays holes on it; AWS's pages are fetched at run time, not copied | a converter that is only read, not compared, would put an unchecked step in front of G1
+2026-12-25 | cloud | docs/compare.md names AgentCore, Dogwood, Tether and NOMOS (changes the 2026-12-15 choice to name none) | their own pages and papers could now be read, and the old line that gateways never check rules before they go live was wrong for AgentCore
