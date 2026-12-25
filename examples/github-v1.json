@@ -66,6 +66,23 @@
         }
       },
       "effects": {
+        "read_private": [
+          "or",
+          [
+            "flag",
+            "read_private"
+          ],
+          [
+            "in",
+            [
+              "arg",
+              "repo"
+            ],
+            [
+              "roadmap"
+            ]
+          ]
+        ],
         "read_untrusted": [
           "or",
           [
@@ -110,6 +127,23 @@
         }
       },
       "effects": {
+        "read_private": [
+          "or",
+          [
+            "flag",
+            "read_private"
+          ],
+          [
+            "in",
+            [
+              "arg",
+              "repo"
+            ],
+            [
+              "roadmap"
+            ]
+          ]
+        ],
         "read_untrusted": [
           "or",
           [

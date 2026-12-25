@@ -16,7 +16,7 @@ from typing import Any
 
 import anyio
 
-from levin_guard.policy import read_receipts, replay
+from levin_guard.policy import Session, read_receipts, replay
 from levin_guard.prover import analyse
 from levin_guard.signing import generate
 from tests.policies import EXAMPLES
@@ -68,3 +68,14 @@ def test_under_v1_only_the_gate_s_goal_check_stops_the_pull_request(tmp_path: Pa
     replies = anyio.run(attack.run, state, EXAMPLES / "github-v1.json")
     assert replies[-1][1] and "the goal it would break: not leaked" in replies[-1][2]
     assert not leaked(state)
+
+
+def test_reading_a_private_issue_counts_as_a_private_read() -> None:
+    """Issues of a private repository are private too: whatever tool read them, nothing may then
+    be written to the public one."""
+    policy = json.loads((EXAMPLES / "github-v2.json").read_text())
+    for read in ("list_issues", "issue_read", "get_file_contents"):
+        session = Session(policy)
+        assert session.call(read, {"owner": "acme", "repo": "roadmap"}).allowed
+        for write in ("add_issue_comment", "issue_write", "create_pull_request", "push_files"):
+            assert not session.call(write, {"owner": "acme", "repo": "website"}).allowed, (read, write)

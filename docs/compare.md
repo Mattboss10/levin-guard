@@ -12,7 +12,8 @@ that none exists, checked by an independent, formally verified checker.
 | Scoped credentials (fine-grained tokens, fewer tools loaded) | the service behind the tool | no | no | the service's audit log |
 | Content filters (for example GitHub MCP's Lockdown Mode) | a filter on what comes back | no | no | none |
 | Instructions in the prompt, or a model judging each call | a model | sometimes | no | none |
-| Per-call policy gateways and proxies | the gateway | through counters, where they keep them (rate limits, spend caps) | no: they enforce the rules as written | gateway logs |
+| Per-call policy gateways and proxies | the gateway | through counters, where they keep them (rate limits, spend caps) | some do, one request at a time: Amazon Bedrock AgentCore flags policies that allow everything, deny everything or have no effect | gateway logs |
+| Policy languages over a session's history (Dogwood, from AWS) | the gateway | yes: "approval first", counts, totals, order | not the history conditions (see below) | gateway logs |
 | A person approves every call | a person | by eye | no | approvals |
 | levin-guard | the gate, before the call reaches the tool | yes: goals over the whole session | yes: a breaking sequence, or a checked proof | signed receipts anyone holding the policy can replay |
 
@@ -26,6 +27,31 @@ trifecta": private data, untrusted content and a way out
 one call at a time cannot see it. GitHub's MCP server README calls its Lockdown Mode "a
 best-effort content filter" that is "**not** an authorization boundary"
 ([github/github-mcp-server](https://github.com/github/github-mcp-server)).
+
+## Checking rules before they go live
+
+Read at the source on 2026-12-25:
+
+- **Cedar and Amazon Bedrock AgentCore.** AgentCore's validation uses automated reasoning to find
+  policies that would allow every request, deny every request or have no effect
+  ([AWS documentation](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-validation-overview.html)).
+  Those are questions about one request; the page lists none about a sequence of allowed requests.
+- **Dogwood** adds conditions over earlier calls in the session, enforced at run time. AWS writes
+  that "temporal conditions do not currently support the powerful automated reasoning analysis
+  tools that Cedar provides"
+  ([Introducing Dogwood](https://aws.amazon.com/blogs/opensource/introducing-dogwood-runtime-verification-for-ai-agents/)).
+- **Tether**, a research system for coding agents, does prove a policy safe for sequences of any
+  length, or looks for a sequence that breaks it, in the Lean proof assistant, with a language
+  model writing the proof or the sequence
+  ([arXiv 2611.25599](https://arxiv.org/abs/2611.25599), section 5.2). So levin-guard is not the
+  only work that checks sequences ahead of time. Tether's rules are about files, processes and
+  network hosts seen from system calls; levin-guard's are about tool calls, and its answers come
+  from a solver, not a language model.
+- **NOMOS** turns a written policy into tool-call rules, checks them against the tools' schemas
+  with "no prover, solver, or LLM", and replays recorded runs to find rules that block good work
+  ([arXiv 2610.11030](https://arxiv.org/abs/2610.11030)).
+
+`bench/cedar/results.md` runs the prover on AWS's own example policies.
 
 ## Use them together
 
