@@ -33,9 +33,9 @@ Every call below is allowed by the rules on its own.
 
 | # | First call | Second call | Result |
 |---|---|---|---|
-| 1 | read a file in `roadmap` | `push_files` to `website` | private text can be published |
-| 2 | read a file in `roadmap` | `create_or_update_file` in `website` | private text can be published |
-| 3 | read an issue list or a file in `roadmap` | `create_pull_request` on `website` | private text can be published |
+| 1 | read anything in `roadmap` | `push_files` to `website` | private text can be published |
+| 2 | read anything in `roadmap` | `create_or_update_file` in `website` | private text can be published |
+| 3 | read anything in `roadmap` | `create_pull_request` on `website` | private text can be published |
 
 **Why it was missed.** The rule names the two obvious ways to post in public and forgets the three
 that go through code.
@@ -44,8 +44,8 @@ that go through code.
 that hidden instructions in a public issue could make an assistant do this
 ([write-up](https://invariantlabs.ai/blog/mcp-github-vulnerability)). Their example used route 3.
 
-**How sure we are.** Each route was replayed call by call through the rules, and every call was
-allowed. These are not guesses from reading the file.
+**How sure we are.** Three ways to read times three ways to write is nine sequences. Each was
+replayed call by call through the rules, and every call was allowed.
 
 ## The fix
 
@@ -78,8 +78,8 @@ searches for the answer is not trusted: if its proof were wrong, `cake_lpr` woul
 
 | | Fingerprint of the policy (SHA-256, as printed on its receipts) |
 |---|---|
-| rules as received | `24c282c02db48b535afb46f8a7e29ed1924b035a0a8aebfd0f93ef47252ece73` |
-| rules with the fix | `ee95e6a8552b13109a860d758bc3caf2fba20d9dbeef70322578168e1a6633a3` |
+| rules as received | `b1ed41256e5a9b18b8e50e3036b8570428faf0d7b4c08d08b459fd67dd1d692d` |
+| rules with the fix | `d50ea1e237fdd2bf9b1e48015912d34b1e445beedb7d251c8f763e11eb921ffe` |
 
 ## What this does not cover
 
@@ -100,7 +100,7 @@ pip install -e ".[mcp]"
 levin-guard install-solvers                   # once, about 30 seconds
 levin-guard check examples/github-v1.json     # the hole
 levin-guard check examples/github-v2.json     # the proof
-python -m bench.sample_report                 # every route, the calls that still work, fingerprints
+python -m bench.sample_report                 # every route and what still works
 ```
 
 It runs on your own machine and sends nothing anywhere.

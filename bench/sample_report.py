@@ -12,8 +12,9 @@ import json
 from pathlib import Path
 from typing import Any
 
+from levin_guard.language import core_call, normalize
 from levin_guard.policy import Session, digest
-from levin_guard.prover import analyse
+from levin_guard.prover import analyse, replay_counterexample
 from levin_guard.report import describe
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
@@ -43,9 +44,17 @@ def main() -> int:
         open_policy["tools"][tool]["allow"] = after["tools"][tool]["allow"]
     print(f"\n{routes} routes; with all of them closed: {report['verdict']}")
     print("the closed policy has the fixed policy's rules:", open_policy["tools"] == after["tools"])
+    for read in ("get_file_contents", "issue_read", "list_issues"):
+        for write in ("push_files", "create_or_update_file", "create_pull_request"):
+            pair = [
+                (read, {"owner": "acme", "repo": "roadmap"}),
+                (write, {"owner": "acme", "repo": "website"}),
+            ]
+            seen = replay_counterexample(normalize(before), [core_call(before, *call) for call in pair])
+            print(f"{read} roadmap, {write} website: breaks the goal: {seen['confirmed']}")
     print(*describe(analyse(after, 8), verbose=True), sep="\n")
     for policy in (before, after):
-        print(policy["name"], digest(policy))
+        print(policy["name"], digest(normalize(policy)))
     session = Session(after)
     for tool, args in WORK:
         print(f"{tool} {args['repo']}: {'allowed' if session.call(tool, args).allowed else 'refused'}")
