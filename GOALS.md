@@ -2,6 +2,14 @@
 
 Read this first, every session. The owner's Claude sessions keep in step through this file.
 
+## Company lobby
+
+This repository is part of Bitseek. Company-level facts (teams, products, every repository and
+its daily status, decisions, reports) live in the private repository Mattboss10/bitseek-lobby.
+Read it for questions about the company as a whole, and update it in the same session when a
+company-level fact changes: a release, a price, a product's status, a new repository. If it is
+not in your session, ask for it to be added.
+
 ## Goal (DRAFT: the owner writes the final version)
 An open-source, self-hosted gate for AI agents' tool calls, with machine-checked evidence:
 - G1. Every "no bad sequence exists" is an LRAT proof accepted by cake_lpr; every "this
