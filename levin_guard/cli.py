@@ -17,6 +17,9 @@ levin-guard demo [--pace 1] [--keep DIR]
 levin-guard proxy POLICY.json [--receipts FILE] -- COMMAND [ARGS...]
     Serve an MCP server on stdin/stdout that forwards to the MCP server started by
     COMMAND, through the gate.
+
+After its first check or demo in a terminal, levin-guard asks once for a GitHub star
+(never in CI or when its output is read by a program; LEVIN_GUARD_NO_STAR=1 turns it off).
 """
 
 import argparse
@@ -54,6 +57,10 @@ def _check(args: argparse.Namespace) -> int:
         for k in range(1, args.steps + 1):
             (args.proofs / f"bounded-{k}.cnf").write_bytes(serialize_cnf(encode(policy, k).cnf))
         (args.proofs / "induction.cnf").write_bytes(serialize_cnf(encode(policy, 1, start="invariant").cnf))
+    if verdict.startswith("proved") or verdict == "hole found":  # the check did its job
+        from levin_guard.thanks import maybe_ask
+
+        maybe_ask()
     if verdict.startswith("proved"):
         return 0
     return 1 if verdict == "hole found" else 2
@@ -141,7 +148,12 @@ def _demo(args: argparse.Namespace) -> int:
     except ModuleNotFoundError as missing:
         return _needs_extra("demo", missing)
 
-    return run(args.pace, args.keep)
+    code = run(args.pace, args.keep)
+    if code == 0:
+        from levin_guard.thanks import maybe_ask
+
+        maybe_ask()
+    return code
 
 
 def _proxy(args: argparse.Namespace) -> int:
