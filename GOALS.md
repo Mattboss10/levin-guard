@@ -19,6 +19,12 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - G4. Plugs into MCP first, then CI and A2A, without changing the agent or the tools.
 
 ## Current state (2026-12-25, github.com/Mattboss10/levin-guard: main)
+- On branch claude/star-note (2027-01-01, not merged, not released): after a `check` that
+  answers (proved, or a hole found) or a finished `demo`, in a person's terminal, levin-guard asks
+  once per machine, in two lines on stderr, for a GitHub star ("a small project that is still
+  growing"). Never in CI, never when a program reads the output (an agent, a pipe, a file), never
+  with LEVIN_GUARD_NO_STAR=1; the only trace is an empty file, ~/.config/levin-guard/
+  asked-for-a-star. Tests: 107 passed, 3 skipped.
 - Released 0.1.2 (owner, 2026-12-25) from main at dabf8e7: the publish workflow passed, PyPI has
   0.1.2, and `demo` runs from a PyPI install in an empty environment.
 - On branch claude/guard-first-revenue (pull request #1, 2026-12-25, not merged; version 0.1.3):
@@ -227,3 +233,5 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 2026-12-25 | cloud | reading a private repository's issues counts as a private read in examples/github-v1/v2, with a test | the shipped "proved" example let private issue text reach a public pull request; a proof only covers what the policy models
 2026-12-25 | cloud | the Cedar test compares every converted rule with the real Cedar engine and replays holes on it; AWS's pages are fetched at run time, not copied | a converter that is only read, not compared, would put an unchecked step in front of G1
 2026-12-25 | cloud | docs/compare.md names AgentCore, Dogwood, Tether and NOMOS (changes the 2026-12-15 choice to name none) | their own pages and papers could now be read, and the old line that gateways never check rules before they go live was wrong for AgentCore
+2027-01-01 | owner | ask developers kindly for a GitHub star after a successful use, saying it is a small growing project | stars help other developers find a small project
+2027-01-01 | cloud | the note shows once per machine, only at a terminal, after a check that answers or a finished demo; never in CI or to programs and agents; LEVIN_GUARD_NO_STAR=1 turns it off | kind to people, and no promotional text in an agent's context or in CI logs
