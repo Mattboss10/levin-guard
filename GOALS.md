@@ -19,7 +19,8 @@ An open-source, self-hosted gate for AI agents' tool calls, with machine-checked
 - G4. Plugs into MCP first, then CI and A2A, without changing the agent or the tools.
 
 ## Current state (2026-12-25, github.com/Mattboss10/levin-guard: main)
-- On branch claude/star-note (2027-01-01, not merged, not released): after a `check` that
+- On main since 2027-01-01 (1571223, GitHub's tests green on Linux and both Mac runners; not yet
+  released, 0.1.3 is on PyPI): after a `check` that
   answers (proved, or a hole found) or a finished `demo`, in a person's terminal, levin-guard asks
   once per machine, in two lines on stderr, for a GitHub star ("a small project that is still
   growing"). Never in CI, never when a program reads the output (an agent, a pipe, a file), never
